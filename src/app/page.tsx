@@ -10,6 +10,8 @@ export default function HomePage() {
     { href: "/ingest", label: "Ingest", note: "Simulate agent reports" },
     { href: "/rgp/RGP-DEMO-7F3A", label: "Relief goods pass", note: "Redeem token check" },
     { href: "/immunity", label: "Immunity", note: "Resilience scoring" },
+    { href: "/marketplace", label: "Marketplace", note: "List, browse, and book parts" },
+    { href: "/deck", label: "Pitch deck", note: "Problem, economics, and architecture" },
   ];
 
   return (

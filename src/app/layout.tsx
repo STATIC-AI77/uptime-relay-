@@ -23,6 +23,7 @@ const NAV = [
   { href: "/ingest", label: "Ingest" },
   { href: "/rgp/RGP-DEMO-7F3A", label: "RGP" },
   { href: "/immunity", label: "Immunity" },
+  { href: "/marketplace", label: "Marketplace" },
   { href: "/deck", label: "Deck" },
 ];
 

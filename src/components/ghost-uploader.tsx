@@ -1,18 +1,53 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { EXTRACTED_STOCK, GHOST_ARTIFACTS } from "@/lib/demo-data";
+import { useToast } from "@/components/toast-provider";
+import { apiClient } from "@/lib/api";
+import { EXTRACTED_STOCK, FACTORY_A, GHOST_ARTIFACTS } from "@/lib/demo-data";
+
+function readImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Unable to read image"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function sourceTypeFor(id: string): string {
+  if (id === "messy-csv") return "TALLY_CSV";
+  if (id === "gst-invoice") return "GST_INVOICE";
+  return "REGISTER_PHOTO";
+}
 
 export function GhostUploader() {
+  const { notify } = useToast();
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
   const [extracting, setExtracting] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [vectorizedCount, setVectorizedCount] = useState(0);
 
-  function load(id: string) {
+  async function load(id: string, file?: File) {
     setSelected(id);
     setExtracting(true);
-    window.setTimeout(() => setExtracting(false), 650);
+    setVectorizedCount(0);
+    try {
+      const artifact = GHOST_ARTIFACTS.find((item) => item.id === id);
+      const contentBase64 =
+        file && file.type.startsWith("image/") ? await readImage(file) : undefined;
+      const result = await apiClient.ingestInventory({
+        unitId: FACTORY_A.id,
+        sourceType: sourceTypeFor(id),
+        fileName: file?.name ?? artifact?.name,
+        contentBase64,
+      });
+      setVectorizedCount(result.vectorizedCount);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Inventory ingest failed.", "error");
+    } finally {
+      window.setTimeout(() => setExtracting(false), 650);
+    }
   }
 
   return (
@@ -22,8 +57,9 @@ export function GhostUploader() {
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault();
-            setFileName(event.dataTransfer.files[0]?.name ?? "dropped-artifact");
-            load("register-photo");
+            const file = event.dataTransfer.files[0];
+            setFileName(file?.name ?? "dropped-artifact");
+            void load("register-photo", file);
           }}
           onClick={() => inputRef.current?.click()}
           role="button"
@@ -46,11 +82,10 @@ export function GhostUploader() {
           accept="image/*,.csv,.pdf"
           className="hidden"
           onChange={(event) => {
-            const name = event.target.files?.[0]?.name;
-            if (name) {
-              setFileName(name);
-              load("register-photo");
-            }
+            const file = event.target.files?.[0];
+            if (!file) return;
+            setFileName(file.name);
+            void load("register-photo", file);
           }}
         />
         <p className="label mt-5">Quick-load demo artifacts</p>
@@ -61,7 +96,7 @@ export function GhostUploader() {
               type="button"
               onClick={() => {
                 setFileName(artifact.name);
-                load(artifact.id);
+                void load(artifact.id);
               }}
               className={`flex w-full items-center justify-between border px-3 py-2 text-left ${
                 selected === artifact.id ? "border-accent bg-accent/10" : "border-edge hover:border-white/40"
@@ -80,6 +115,11 @@ export function GhostUploader() {
             {extracting ? "EXTRACTING" : "READY"}
           </span>
         </div>
+        {vectorizedCount > 0 ? (
+          <p className="mt-3 border border-success bg-success/5 px-3 py-2 text-[10px] uppercase tracking-[0.12em] text-success">
+            Indexed {vectorizedCount} parts for AI semantic search
+          </p>
+        ) : null}
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="border border-edge bg-black/20 p-3">
             <p className="label">Before</p>

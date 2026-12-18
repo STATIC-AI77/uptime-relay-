@@ -11,19 +11,14 @@ import { apiClient } from "@/lib/api";
 import {
   FACTORY_A,
   activeCrisisFor,
-  rescueResultsFor,
   unitDistanceKm,
 } from "@/lib/demo-data";
+import { AiCrisisSearch } from "@/components/ai-crisis-search";
 import { BurnCounter } from "@/components/burn-counter";
-import { VoiceSearch } from "@/components/voice-search";
+import { EquivalenceWorkbench } from "@/components/equivalence-workbench";
 import { RadarMap } from "@/components/radar-map";
+import { SmartPingPanel } from "@/components/smart-ping-panel";
 import { SwapConsole } from "@/components/swap-console";
-
-const LANGUAGES = [
-  { code: "en-IN", label: "English" },
-  { code: "hi-IN", label: "हिंदी" },
-  { code: "mr-IN", label: "मराठी" },
-];
 
 interface Confirmation {
   unitId: string;
@@ -39,7 +34,6 @@ export function CrisisConsole({
   crises: Crisis[];
   units: Unit[];
 }) {
-  const [query, setQuery] = useState("");
   const [events, setEvents] = useState<UptimeEvent[]>([]);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
@@ -76,7 +70,6 @@ export function CrisisConsole({
         })),
     [units],
   );
-  const results = rescueResultsFor(query);
   const radarActive = events.some((event) => event.type === "unit.ping");
 
   return (
@@ -84,59 +77,7 @@ export function CrisisConsole({
       <BurnCounter startAt={activeCrisis?.createdAt ?? new Date().toISOString()} />
 
       <section className="panel p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="label">Breakdown search</h2>
-          <span className="text-[10px] uppercase tracking-[0.12em] text-white/35">
-            {results.length} rescue paths found
-          </span>
-        </div>
-        <VoiceSearch query={query} onQuery={setQuery} languages={LANGUAGES} />
-        <div className="mt-5 grid gap-3 md:grid-cols-3">
-          {results.length === 0 ? (
-            <p className="text-xs text-white/35 md:col-span-3">
-              Query a part such as “6205 bearing”, “VFD”, or “PLC” to surface survival paths.
-            </p>
-          ) : (
-            results.map((result) => (
-              <article
-                key={result.sku}
-                className="border border-edge bg-black/20 p-4 transition hover:border-accent"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] uppercase tracking-[0.12em] text-accent">
-                    {result.tierLabel}
-                  </span>
-                  <span className="text-[10px] text-white/40">{result.confidence}%</span>
-                </div>
-                <h3 className="mt-2 text-sm font-bold text-white">{result.name}</h3>
-                <p className="mt-1 text-[11px] text-white/45">{result.unitName}</p>
-                <div className="mt-3 flex flex-wrap gap-1">
-                  {result.specTags.map((tag) => (
-                    <span key={tag} className="border border-edge px-2 py-0.5 text-[9px] text-white/55">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-                <div className="mt-4 grid grid-cols-2 gap-2 text-[11px]">
-                  <div>
-                    <p className="label">ETA</p>
-                    <p className="mt-0.5 text-white">{result.etaMinutes} min</p>
-                  </div>
-                  <div>
-                    <p className="label">Ghost confidence</p>
-                    <p className="mt-0.5 text-success">{result.confidence}%</p>
-                  </div>
-                  <div className="col-span-2 border-t border-edge pt-2">
-                    <p className="label text-success">₹ Saved vs. OEM wait</p>
-                    <p className="mt-0.5 text-lg font-bold text-success">
-                      ₹{result.savedVsOem.toLocaleString("en-IN")}
-                    </p>
-                  </div>
-                </div>
-              </article>
-            ))
-          )}
-        </div>
+        <AiCrisisSearch />
       </section>
 
       <section className="panel p-5">
@@ -159,6 +100,14 @@ export function CrisisConsole({
             </div>
           ))}
         </div>
+      </section>
+
+      <section className="panel p-5">
+        <SmartPingPanel
+          crisisId={activeCrisis?.id ?? "crisis-flood-01"}
+          units={units}
+          requestingUnitName="Nagpur Agro Industries"
+        />
       </section>
 
       <section className="panel p-5">
@@ -221,6 +170,10 @@ export function CrisisConsole({
       <section className="panel p-5">
         <h2 className="label mb-4">Atomic swap</h2>
         <SwapConsole />
+      </section>
+
+      <section className="panel p-5">
+        <EquivalenceWorkbench swapId="SWAP-4471" />
       </section>
 
       <section className="panel p-5">

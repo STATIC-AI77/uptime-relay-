@@ -1,3 +1,4 @@
+import { ReturnVerification } from "@/components/return-verification";
 import { Field, PageHeader, Panel, StatusPill } from "@/components/ui";
 import { apiClient } from "@/lib/api";
 import { FACTORY_A } from "@/lib/demo-data";
@@ -52,6 +53,11 @@ export default async function RgpPage({
           <p className="mt-3 text-center text-[10px] uppercase tracking-[0.12em] text-white/40">
             /rgp/verify/{pass.token}
           </p>
+        </Panel>
+      </div>
+      <div className="mt-5">
+        <Panel title="Return-condition vision verification (optional)">
+          <ReturnVerification token={pass.token} />
         </Panel>
       </div>
     </div>
