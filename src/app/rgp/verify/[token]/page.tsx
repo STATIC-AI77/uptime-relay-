@@ -23,12 +23,12 @@ export default async function VerifyRgpPage({
         description="Scan result for MIDC exit clearance."
       />
       <Panel title="Verification result">
-        <div className="border-2 border-success bg-success/10 px-4 py-6 text-center">
+        <div className="soft-card border-success border-2 px-5 py-7 text-center">
           <p className="text-lg font-bold uppercase tracking-[0.12em] text-success">
             Verified — Cleared for MIDC Exit
           </p>
         </div>
-        <div className="mt-5">
+        <div className="mt-6">
           <Field label="Part SKU" value={item?.sku ?? "—"} />
           <Field label="Part" value={item?.name ?? "—"} />
           <Field label="Quantity" value={`${item?.quantity ?? 0} ${item?.unit ?? ""}`} />

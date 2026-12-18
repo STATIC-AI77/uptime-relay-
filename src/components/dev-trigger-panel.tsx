@@ -62,44 +62,44 @@ export function DevTriggerPanel() {
   }
 
   return (
-    <section className="panel p-5">
-      <div className="mb-4 flex items-center justify-between border-b border-edge pb-3">
-        <h2 className="label">Dev trigger / laptop to phone simulator</h2>
-        <span className="status-pill border-accent text-accent">
+    <section className="panel p-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-3">
+        <h2 className="panel-title">Dev trigger / laptop to phone simulator</h2>
+        <span className="status-pill border-accent">
           {connected ? "READY" : "WSS"}
         </span>
       </div>
-      <p className="mb-4 text-xs leading-relaxed text-white/50">
+      <p className="mb-5 text-xs leading-relaxed text-ink-soft">
         Open this page in two tabs. Events emitted here broadcast over
         BroadcastChannel so the other tab receives them instantly.
       </p>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <button
           type="button"
           onClick={() => trigger("ping")}
-          className="border border-accent bg-accent px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-black hover:bg-white"
+          className="primary-button px-4 py-2.5 text-[10px]"
         >
           Send ping
         </button>
         <button
           type="button"
           onClick={() => trigger("status")}
-          className="border border-edge px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white hover:border-accent hover:text-accent"
+          className="secondary-button px-4 py-2.5 text-[10px]"
         >
           Force online
         </button>
       </div>
-      <div className="mt-5 space-y-1">
+      <div className="mt-6 space-y-2">
         {events.length === 0 ? (
-          <p className="text-xs text-white/35">No events received yet.</p>
+          <p className="empty-state text-xs">No events received yet.</p>
         ) : (
           events.map((event) => (
             <div
               key={event.id}
-              className="flex justify-between gap-3 border-l-2 border-accent bg-black/30 px-3 py-2 text-[11px]"
+              className="flex items-center justify-between gap-3 rounded-r-xl border-l-2 border-accent bg-forest-pale/70 px-3 py-2 text-[11px]"
             >
-              <span className="text-white">{event.type}</span>
-              <span className="text-white/40">{new Date(event.at).toLocaleTimeString()}</span>
+              <span className="font-medium text-ink">{event.type}</span>
+              <span className="font-mono text-[10px] text-muted">{new Date(event.at).toLocaleTimeString()}</span>
             </div>
           ))
         )}

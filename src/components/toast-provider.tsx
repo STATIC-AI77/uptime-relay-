@@ -32,12 +32,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ notify }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-600 flex w-80 flex-col gap-2">
+      <div className="fixed bottom-4 right-4 z-[1200] flex w-[min(20rem,calc(100vw-2rem))] flex-col gap-2">
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`border bg-panel px-4 py-3 text-xs shadow-lg ${
-              toast.tone === "error" ? "border-danger text-danger" : "border-accent text-white"
+            className={`rounded-2xl border bg-paper-bright/95 px-4 py-3 text-xs shadow-lg backdrop-blur ${
+              toast.tone === "error" ? "border-danger/40 text-danger" : "border-forest-soft/50 text-forest-deep"
             }`}
           >
             {toast.message}

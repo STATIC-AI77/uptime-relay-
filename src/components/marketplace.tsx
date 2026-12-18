@@ -186,44 +186,44 @@ export function Marketplace() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border border-edge bg-black/20 p-4">
+    <div className="space-y-6">
+      <div className="soft-card flex flex-wrap items-center justify-between gap-4 p-5">
         <div>
-          <p className="label text-accent">Logged in organization</p>
-          <p className="mt-1 text-sm text-white">{org?.name ?? "Resolving org…"}</p>
-          <p className="mt-1 text-[10px] text-white/35">
+          <p className="label text-forest">Logged in organization</p>
+          <p className="mt-2 text-base font-semibold tracking-[-0.01em] text-ink">{org?.name ?? "Resolving org…"}</p>
+          <p className="mt-1.5 text-[10px] uppercase tracking-[0.1em] text-muted">
             Auto-created via POST /api/orgs/ensure · {org?.id ?? "—"}
           </p>
         </div>
         <button
           type="button"
           onClick={() => setModalOpen(true)}
-          className="border border-accent bg-accent px-4 py-2 text-[11px] font-bold uppercase tracking-[0.12em] text-black"
+          className="primary-button px-4 py-2.5 text-[11px]"
         >
           List a machine part
         </button>
       </div>
       {lastIndexed > 0 ? (
-        <p className="border border-success bg-success/5 px-4 py-2 text-[11px] text-success">
+        <p className="rounded-2xl border border-success/25 bg-success-soft px-4 py-3 text-[11px] font-medium text-success">
           Indexed {lastIndexed} part{lastIndexed === 1 ? "" : "s"} for AI semantic search
         </p>
       ) : null}
       {order ? (
-        <div className="border border-success bg-success/5 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="soft-card border-success/30 bg-success-soft/60 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="label text-success">Borrow-and-Replace swap created</p>
-              <p className="mt-1 text-sm text-white">
+              <p className="mt-2 text-base font-semibold text-ink">
                 {order.id} · {order.sku}
               </p>
-              <p className="mt-1 text-[11px] text-white/45">
+              <p className="mt-1.5 text-[12px] leading-6 text-ink-soft">
                 MRP {inr(order.partMrpInr)} + 15% bounty {inr(order.bountyInr)} = escrow{" "}
-                {inr(order.escrowInr)}
+                <span className="font-semibold text-ink">{inr(order.escrowInr)}</span>
               </p>
             </div>
             <Link
               href="/crisis"
-              className="border border-accent px-3 py-2 text-[10px] uppercase tracking-[0.12em] text-accent"
+              className="secondary-button px-3 py-2 text-[10px]"
             >
               Track in crisis console →
             </Link>
@@ -231,83 +231,105 @@ export function Marketplace() {
         </div>
       ) : null}
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="label">Browse parts listed by other organizations</h3>
-          <span className="text-[10px] uppercase tracking-[0.12em] text-white/35">
+          <span className="chip">
             {items.length} listings
           </span>
         </div>
-        <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => (
-            <article key={item.id} className="border border-edge bg-black/20">
-              <div className="grid h-36 grid-cols-2 gap-1 bg-white/5">
-                {item.imageUrls.length > 0 ? (
-                  item.imageUrls.slice(0, 4).map((url, index) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={`${item.id}-${index}`}
-                      src={url}
-                      alt={`${item.partName} ${index + 1}`}
-                      className="h-full w-full object-cover"
-                    />
-                  ))
-                ) : (
-                  <div className="col-span-2 flex items-center justify-center text-[10px] uppercase tracking-[0.12em] text-white/20">
-                    No photo attached
+        <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {items.length === 0 ? (
+            <div className="empty-state text-xs md:col-span-2 xl:col-span-3">
+              No parts listed by other organizations yet. Click &ldquo;List a machine part&rdquo; to publish stock.
+            </div>
+          ) : (
+            items.map((item) => (
+              <article key={item.id} className="soft-card soft-card-hover overflow-hidden">
+                <div
+                  className={`grid h-40 gap-px border-b border-edge bg-edge/60 ${
+                    item.imageUrls.length === 1 ? "grid-cols-1" : "grid-cols-2"
+                  }`}
+                >
+                  {item.imageUrls.length > 0 ? (
+                    item.imageUrls.slice(0, 4).map((url, index) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={`${item.id}-${index}`}
+                        src={url}
+                        alt={`${item.partName} ${index + 1}`}
+                        className="h-full w-full bg-paper object-cover"
+                      />
+                    ))
+                  ) : (
+                    <div className="col-span-2 flex items-center justify-center bg-paper/80 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                      No photo attached
+                    </div>
+                  )}
+                </div>
+                <div className="p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="chip purple-badge">
+                      {item.category}
+                    </span>
+                    <span className="rounded-full border border-edge bg-paper-bright px-2.5 py-1 text-[10px] font-semibold text-muted">×{item.quantity}</span>
                   </div>
-                )}
-              </div>
-              <div className="p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] uppercase tracking-[0.12em] text-accent">
-                    {item.category}
-                  </span>
-                  <span className="text-[10px] text-white/35">×{item.quantity}</span>
-                </div>
-                <h4 className="mt-2 text-sm font-bold text-white">{item.partName}</h4>
-                <p className="mt-1 text-[11px] text-white/45">
-                  {item.brand} · {item.sku}
-                </p>
-                <p className="mt-1 text-[10px] text-white/35">{item.sellerName}</p>
-                {item.validUntil ? (
-                  <p className="mt-1 text-[10px] text-white/30">
-                    Valid until {new Date(item.validUntil).toLocaleDateString()}
+                  <h4 className="mt-3 text-base font-bold tracking-[-0.02em] text-ink">{item.partName}</h4>
+                  <p className="mt-1.5 text-[11px] text-ink-soft">
+                    {item.brand} · <span className="font-mono text-[10px] text-muted">{item.sku}</span>
                   </p>
-                ) : null}
-                <div className="mt-4 flex items-center justify-between gap-2">
-                  <span className="text-lg font-bold text-white">{inr(item.unitPriceInr)}</span>
-                  <button
-                    type="button"
-                    onClick={() => void book(item)}
-                    disabled={ordering === item.id}
-                    className="border border-accent px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-accent disabled:opacity-40"
-                  >
-                    {ordering === item.id ? "Booking…" : "Book / Order"}
-                  </button>
+                  <p className="mt-1 text-[10px] uppercase tracking-[0.08em] text-muted">{item.sellerName}</p>
+                  {item.validUntil ? (
+                    <p className="mt-2 inline-flex rounded-full bg-paper px-2.5 py-1 text-[10px] text-muted">
+                      Valid until {new Date(item.validUntil).toLocaleDateString()}
+                    </p>
+                  ) : null}
+                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-edge pt-4">
+                    <div>
+                      <p className="label">Unit price</p>
+                      <span className="mt-1 block text-xl font-bold tracking-[-0.02em] text-ink">{inr(item.unitPriceInr)}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void book(item)}
+                      disabled={ordering === item.id}
+                      className="primary-button px-4 py-2.5 text-[10px] disabled:opacity-45"
+                    >
+                      {ordering === item.id ? "Booking…" : "Book / Order"}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            ))
+          )}
         </div>
       </div>
       {modalOpen ? (
-        <div className="fixed inset-0 z-500 flex items-start justify-center overflow-y-auto bg-black/80 p-4">
-          <div className="my-4 w-full max-w-2xl border border-accent bg-panel p-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold uppercase tracking-[0.1em] text-accent">
-                List a machine part
-              </h3>
+        <div
+          className="modal-backdrop fixed inset-0 z-[1100] items-start overflow-y-auto p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="List a machine part"
+        >
+          <div className="modal-card my-4 max-w-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-edge pb-4">
+              <div>
+                <p className="label text-purple">Marketplace listing</p>
+                <h3 className="mt-2 text-xl font-bold tracking-[-0.03em] text-ink">
+                  List a machine part
+                </h3>
+                <p className="mt-2 text-[12px] leading-6 text-muted">
+                  Up to 5 images per entry, stored as base64 for POST /api/inventory.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="text-white/50 hover:text-white"
+                className="secondary-button h-10 w-10 px-0 text-base"
+                aria-label="Close"
               >
                 ✕
               </button>
             </div>
-            <p className="mt-2 text-[11px] text-white/45">
-              Up to 5 images per entry, stored as base64 for POST /api/inventory.
-            </p>
             <input
               ref={imageRef}
               type="file"
@@ -328,24 +350,25 @@ export function Marketplace() {
             <button
               type="button"
               onClick={() => imageRef.current?.click()}
-              className="mt-4 w-full border border-dashed border-edge bg-black/20 py-5 text-[11px] uppercase tracking-[0.12em] text-white/55 hover:border-accent"
+              className="upload-zone mt-5 min-h-[120px] w-full cursor-pointer px-5 py-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft"
             >
+              <span className="mb-2 text-xl text-forest-main">＋</span>
               {images.length > 0 ? `${images.length} image${images.length === 1 ? "" : "s"} attached · add more` : "Attach part photos"}
             </button>
             {images.length > 0 ? (
-              <div className="mt-3 grid grid-cols-5 gap-2">
+              <div className="mt-4 grid grid-cols-5 gap-2">
                 {images.map((image, index) => (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     key={`${image.name}-${index}`}
                     src={image.base64}
                     alt={image.name}
-                    className="h-16 w-full border border-edge object-cover"
+                    className="h-16 w-full rounded-xl border border-edge object-cover shadow-sm"
                   />
                 ))}
               </div>
             ) : null}
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
               {[
                 ["sku", "SKU"],
                 ["partName", "Part name"],
@@ -360,7 +383,7 @@ export function Marketplace() {
                     onChange={(event) =>
                       field(key as keyof typeof EMPTY_FORM, event.target.value as never)
                     }
-                    className="mt-1 w-full border border-edge bg-black/40 px-3 py-2 text-xs text-white outline-none focus:border-accent"
+                    className="control mt-2 w-full px-3 py-2.5 text-xs"
                   />
                 </label>
               ))}
@@ -369,7 +392,7 @@ export function Marketplace() {
                 <select
                   value={form.category}
                   onChange={(event) => field("category", event.target.value as MarketplaceCategory)}
-                  className="mt-1 w-full border border-edge bg-black/40 px-3 py-2 text-xs text-white outline-none focus:border-accent"
+                  className="control mt-2 w-full px-3 py-2.5 text-xs"
                 >
                   {CATEGORIES.map((category) => (
                     <option key={category} value={category}>
@@ -384,7 +407,7 @@ export function Marketplace() {
                   type="date"
                   value={form.validFrom}
                   onChange={(event) => field("validFrom", event.target.value)}
-                  className="mt-1 w-full border border-edge bg-black/40 px-3 py-2 text-xs text-white outline-none focus:border-accent"
+                  className="control mt-2 w-full px-3 py-2.5 text-xs"
                 />
               </label>
               <label className="block">
@@ -393,7 +416,7 @@ export function Marketplace() {
                   type="date"
                   value={form.validUntil}
                   onChange={(event) => field("validUntil", event.target.value)}
-                  className="mt-1 w-full border border-edge bg-black/40 px-3 py-2 text-xs text-white outline-none focus:border-accent"
+                  className="control mt-2 w-full px-3 py-2.5 text-xs"
                 />
               </label>
               <label className="block sm:col-span-2">
@@ -402,18 +425,27 @@ export function Marketplace() {
                   value={form.details}
                   onChange={(event) => field("details", event.target.value)}
                   rows={3}
-                  className="mt-1 w-full border border-edge bg-black/40 px-3 py-2 text-xs text-white outline-none focus:border-accent"
+                  className="control mt-2 w-full px-3 py-3 text-xs"
                 />
               </label>
             </div>
-            <button
-              type="button"
-              onClick={() => void submitListing()}
-              disabled={submitting}
-              className="mt-5 w-full bg-accent py-3 text-xs font-bold uppercase tracking-[0.12em] text-black disabled:opacity-40"
-            >
-              {submitting ? "Publishing…" : "Publish to MIDC marketplace"}
-            </button>
+            <div className="mt-6 flex flex-wrap gap-3 border-t border-edge pt-5">
+              <button
+                type="button"
+                onClick={() => void submitListing()}
+                disabled={submitting}
+                className="primary-button flex-1 px-4 py-3 text-[11px] disabled:opacity-45"
+              >
+                {submitting ? "Publishing…" : "Publish to MIDC marketplace"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="secondary-button px-4 py-3 text-[11px]"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

@@ -14,16 +14,16 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="panel mx-auto max-w-lg p-6">
+    <div className="panel mx-auto max-w-lg p-7 sm:p-8">
       <p className="label text-danger">Relay error</p>
-      <h1 className="mt-2 text-xl font-bold text-white">This screen could not load</h1>
-      <p className="mt-2 text-xs text-white/50">
+      <h1 className="mt-2 text-xl font-bold text-forest-deep">This screen could not load</h1>
+      <p className="mt-2 text-xs text-ink-soft">
         The relay client could not fetch this view. Check the API/WSS connection and retry.
       </p>
       <button
         type="button"
         onClick={retry}
-        className="mt-5 border border-accent bg-accent px-4 py-2 text-[11px] font-bold uppercase tracking-[0.12em] text-black"
+        className="primary-button mt-6 px-5 py-2.5 text-[11px] tracking-[0.12em]"
       >
         Try again
       </button>

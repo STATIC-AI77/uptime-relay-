@@ -104,23 +104,23 @@ export function SmartPingPanel({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="label">Smart ping routing</p>
-          <p className="mt-1 text-[11px] text-white/45">
+          <p className="mt-1 text-[11px] text-ink-soft">
             Ranked by trust, confirmation rate, ETA, and active IST shift.
           </p>
         </div>
         {expiresInSeconds > 0 ? (
-          <span className="status-pill border-accent text-accent animate-pulse">
+          <span className="status-pill border-accent animate-pulse">
             PING WINDOW {expiresInSeconds}s
           </span>
         ) : null}
       </div>
-      <div className="grid gap-2 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-3">
         {candidates.length === 0 ? (
-          <p className="text-xs text-white/35 md:col-span-3">Ranking candidate units…</p>
+          <p className="empty-state text-xs md:col-span-3">Ranking candidate units…</p>
         ) : (
           candidates.map((candidate, index) => {
             const active = selected.includes(candidate.unitId);
@@ -129,30 +129,32 @@ export function SmartPingPanel({
                 key={candidate.unitId}
                 type="button"
                 onClick={() => toggle(candidate.unitId)}
-                className={`border p-3 text-left transition ${
-                  active ? "border-accent bg-accent/10" : "border-edge bg-black/20 hover:border-white/40"
+                className={`soft-card p-4 text-left transition ${
+                  active
+                    ? "border-accent outline-2 outline-offset-1 outline-forest-soft/40"
+                    : "soft-card-hover"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`text-[10px] font-bold uppercase tracking-[0.12em] ${index === 0 ? "text-accent" : "text-white/40"}`}>
+                  <span className={`chip ${index === 0 ? "chip-active" : ""}`}>
                     #{index + 1} {index === 0 ? "Top Pick" : "Ranked"}
                   </span>
-                  <span className={`status-pill ${active ? "border-success text-success" : "border-edge text-white/40"}`}>
+                  <span className={`status-pill ${active ? "border-success" : "border-edge"}`}>
                     {active ? "SELECTED" : "SELECT"}
                   </span>
                 </div>
-                <p className="mt-2 text-sm text-white">{candidate.unitName}</p>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+                <p className="mt-4 text-sm font-semibold text-ink">{candidate.unitName}</p>
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-edge pt-3 text-[11px]">
                   <div>
                     <p className="label">Acceptance</p>
-                    <p className="mt-0.5 text-success">{Math.round(candidate.acceptanceScore * 100)}% likely</p>
+                    <p className="mt-1 font-mono text-[11px] font-semibold text-success">{Math.round(candidate.acceptanceScore * 100)}% likely</p>
                   </div>
                   <div>
                     <p className="label">Response</p>
-                    <p className="mt-0.5 text-white">~{candidate.estimatedResponseMinutes} min</p>
+                    <p className="value mt-1">~{candidate.estimatedResponseMinutes} min</p>
                   </div>
                 </div>
-                <p className="mt-3 text-[10px] leading-relaxed text-white/40" title={candidate.reason}>
+                <p className="mt-3 text-[10px] leading-relaxed text-muted" title={candidate.reason}>
                   {candidate.reason}
                 </p>
               </button>
@@ -164,7 +166,7 @@ export function SmartPingPanel({
         type="button"
         onClick={() => void broadcast()}
         disabled={broadcasting}
-        className="w-full border border-accent bg-accent py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-black disabled:cursor-not-allowed disabled:opacity-40"
+        className="primary-button w-full py-3 text-[10px] disabled:cursor-not-allowed disabled:opacity-40"
       >
         {broadcasting ? "Broadcasting…" : "Broadcast 60s Radar Ping"}
       </button>

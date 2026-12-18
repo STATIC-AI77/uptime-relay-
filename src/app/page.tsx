@@ -15,28 +15,37 @@ export default function HomePage() {
   ];
 
   return (
-    <div>
-      <div className="mb-7 border-l-4 border-accent bg-panel px-5 py-6">
-        <p className="label">Mock-first relay console</p>
-        <h1 className="mt-2 text-3xl font-bold uppercase tracking-[0.06em] text-white">
-          UptimeRelay
-        </h1>
-        <p className="mt-3 max-w-2xl text-xs leading-relaxed text-white/55">
-          Data mode: {apiClient.isMock ? "MOCK FIXTURES + BROADCASTCHANNEL" : "REAL REST + WSS"}
-        </p>
+    <div className="space-y-6">
+      <div className="hero-panel px-6 py-8 sm:px-9 sm:py-11">
+        <div className="relative z-10">
+          <p className="inline-flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.2em] text-paper-bright/80">
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-purple" aria-hidden="true" />
+            Mock-first relay console
+          </p>
+          <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-paper-bright sm:text-5xl">
+            UptimeRelay
+          </h1>
+          <div className="mt-5 inline-flex flex-wrap items-center gap-2 rounded-full border border-paper-bright/20 bg-paper-bright/10 px-3.5 py-1.5 text-[11px] font-medium tracking-[0.06em] text-paper-bright/90 backdrop-blur-sm">
+            <span className="h-1.5 w-1.5 rounded-full bg-lavender" aria-hidden="true" />
+            Data mode: {apiClient.isMock ? "MOCK FIXTURES + BROADCASTCHANNEL" : "REAL REST + WSS"}
+          </div>
+        </div>
       </div>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Routes">
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {routes.map((route) => (
               <Link
                 key={route.href}
                 href={route.href}
-                className="flex items-center justify-between border border-edge px-4 py-3 hover:border-accent"
+                className="route-card group flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3"
               >
-                <span className="text-sm text-white">{route.label}</span>
-                <span className="text-[10px] uppercase tracking-[0.12em] text-white/40">
-                  {route.note}
+                <span className="text-sm font-semibold text-ink">{route.label}</span>
+                <span className="flex items-center gap-2 text-[10px] uppercase tracking-[0.12em] text-muted">
+                  <span>{route.note}</span>
+                  <span className="text-forest-main transition-transform group-hover:translate-x-0.5" aria-hidden="true">
+                    →
+                  </span>
                 </span>
               </Link>
             ))}

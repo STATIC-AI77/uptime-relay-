@@ -65,36 +65,39 @@ export function ClusterImmunityPanel() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <section>
-        <h3 className="label mb-3">Active co-owned safety stock pools</h3>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h3 className="label">Active co-owned safety stock pools</h3>
+          <span className="chip">{pools.length} active</span>
+        </div>
         <div className="space-y-3">
           {pools.length === 0 ? (
-            <p className="text-xs text-white/35">Loading active pools…</p>
+            <div className="empty-state text-xs">Loading active pools…</div>
           ) : (
             pools.map((pool) => (
-              <article key={pool.id} className="border border-edge bg-black/20 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <article key={pool.id} className="soft-card p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h4 className="text-sm font-bold text-white">{pool.partName}</h4>
-                    <p className="text-[11px] text-white/45">
+                    <h4 className="text-base font-bold tracking-[-0.02em] text-ink">{pool.partName}</h4>
+                    <p className="mt-1 text-[11px] leading-5 text-muted">
                       {pool.sku} · {pool.affectedUnitsCount} factories · {pool.breakdownsLast90Days} breakdowns/90d
                     </p>
                   </div>
                   <span className="status-pill border-success text-success">ACTIVE</span>
                 </div>
-                <div className="mt-3 grid gap-2 text-[11px] sm:grid-cols-3">
-                  <div className="border border-edge px-3 py-2">
+                <div className="mt-4 grid gap-3 text-[11px] sm:grid-cols-3">
+                  <div className="metric-card">
                     <p className="label">Unit cost</p>
-                    <p className="mt-0.5 text-white">{inr(pool.unitCostInr)}</p>
+                    <p className="mt-1.5 text-sm font-semibold text-ink">{inr(pool.unitCostInr)}</p>
                   </div>
-                  <div className="border border-edge px-3 py-2">
-                    <p className="label">Per factory</p>
-                    <p className="mt-0.5 text-accent">{inr(pool.perUnitContributionInr)}</p>
+                  <div className="metric-card border-purple/20 bg-lavender/40">
+                    <p className="label text-purple">Per factory</p>
+                    <p className="mt-1.5 text-sm font-semibold text-purple-rich">{inr(pool.perUnitContributionInr)}</p>
                   </div>
-                  <div className="border border-edge px-3 py-2">
+                  <div className="metric-card">
                     <p className="label">Anchor dealer</p>
-                    <p className="mt-0.5 text-white/65">{pool.anchorDealerName}</p>
+                    <p className="mt-1.5 text-sm font-semibold text-ink-soft">{pool.anchorDealerName}</p>
                   </div>
                 </div>
               </article>
@@ -103,56 +106,56 @@ export function ClusterImmunityPanel() {
         </div>
       </section>
       <section>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="label">AI-recommended safety-stock pools</h3>
-          <span className="text-[10px] uppercase tracking-[0.12em] text-accent">
+          <span className="chip purple-badge">
             {recommendations.length} recommendations
           </span>
         </div>
-        <div className="mt-3 space-y-3">
+        <div className="mt-4 space-y-3">
           {recommendations.length === 0 ? (
-            <p className="text-xs text-white/35">No pending recommendations.</p>
+            <div className="empty-state text-xs">No pending recommendations.</div>
           ) : (
             recommendations.map((recommendation) => (
-              <article key={recommendation.sku} className="border border-accent/40 bg-accent/5 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <article key={recommendation.sku} className="soft-card border-warning/35 bg-gradient-to-b from-warning-soft/60 to-paper-bright p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h4 className="text-sm font-bold text-white">{recommendation.partName}</h4>
-                    <p className="text-[11px] text-white/45">
+                    <h4 className="text-base font-bold tracking-[-0.02em] text-ink">{recommendation.partName}</h4>
+                    <p className="mt-1 text-[11px] leading-5 text-muted">
                       {recommendation.sku} · {recommendation.category}
                     </p>
                   </div>
                   <span className="status-pill border-warning text-warning">AI PREDICTED</span>
                 </div>
-                <div className="mt-3 grid gap-2 text-[11px] sm:grid-cols-3">
-                  <div className="border border-edge px-3 py-2">
+                <div className="mt-4 grid gap-3 text-[11px] sm:grid-cols-3">
+                  <div className="metric-card bg-paper-bright/80">
                     <p className="label">Recommended qty</p>
-                    <p className="mt-0.5 text-white">{recommendation.recommendedQty} units</p>
+                    <p className="mt-1.5 text-sm font-semibold text-ink">{recommendation.recommendedQty} units</p>
                   </div>
-                  <div className="border border-edge px-3 py-2">
+                  <div className="metric-card bg-paper-bright/80">
                     <p className="label">Affected factories</p>
-                    <p className="mt-0.5 text-white">{recommendation.affectedUnitsCount}</p>
+                    <p className="mt-1.5 text-sm font-semibold text-ink">{recommendation.affectedUnitsCount}</p>
                   </div>
-                  <div className="border border-edge px-3 py-2">
-                    <p className="label">Next 90 days</p>
-                    <p className="mt-0.5 text-danger">
+                  <div className="metric-card border-danger/20 bg-danger-soft/60">
+                    <p className="label text-danger">Next 90 days</p>
+                    <p className="mt-1.5 text-sm font-semibold text-danger">
                       {recommendation.predictedBreakdownsNext90Days} breakdowns
                     </p>
                   </div>
                 </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-white/55">
+                <p className="mt-4 text-[12px] leading-6 text-ink-soft">
                   {recommendation.rationale}
                 </p>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-[11px] text-white/45">
-                    {inr(recommendation.perUnitContributionInr)} / factory vs{" "}
-                    {inr(recommendation.estimatedUnitCostInr)} / unit · {recommendation.anchorDealerName}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-edge/80 pt-4">
+                  <p className="text-[11px] leading-5 text-muted">
+                    <span className="font-semibold text-ink">{inr(recommendation.perUnitContributionInr)}</span> / factory vs{" "}
+                    <span className="font-semibold text-ink">{inr(recommendation.estimatedUnitCostInr)}</span> / unit · {recommendation.anchorDealerName}
                   </p>
                   <button
                     type="button"
                     onClick={() => void activate(recommendation)}
                     disabled={activating === recommendation.sku}
-                    className="border border-accent bg-accent px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-black disabled:opacity-40"
+                    className="primary-button px-4 py-2.5 text-[10px] disabled:opacity-45"
                   >
                     {activating === recommendation.sku ? "Activating…" : "Activate Co-Owned Pool"}
                   </button>
@@ -164,20 +167,25 @@ export function ClusterImmunityPanel() {
       </section>
       {leaderboard.length > 0 ? (
         <section>
-          <h3 className="label mb-3">Factory Trust Score leaderboard</h3>
-          <div className="space-y-2">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h3 className="label">Factory Trust Score leaderboard</h3>
+            <span className="chip">Live ranking</span>
+          </div>
+          <div className="space-y-3">
             {leaderboard.map((entry, index) => (
-              <div key={entry.factory} className="flex items-center gap-3 border border-edge bg-black/20 p-3">
-                <span className="w-6 text-xs text-white/30">#{index + 1}</span>
-                <div className="flex-1">
-                  <div className="flex justify-between gap-2">
-                    <span className="text-sm text-white">{entry.factory}</span>
-                    <span className="text-sm font-bold text-accent">{entry.score}</span>
+              <div key={entry.factory} className="soft-card flex items-center gap-4 p-4">
+                <span className="grid h-9 w-9 place-items-center rounded-full border border-edge bg-paper-bright text-xs font-bold text-muted">
+                  #{index + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="truncate text-sm font-semibold text-ink">{entry.factory}</span>
+                    <span className="text-sm font-bold text-forest-main">{entry.score}</span>
                   </div>
-                  <div className="mt-2 h-1 bg-white/10">
-                    <div className="h-full bg-accent" style={{ width: `${entry.score}%` }} />
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-edge/70">
+                    <div className="h-full rounded-full bg-forest-main" style={{ width: `${entry.score}%` }} />
                   </div>
-                  <p className="mt-1 text-[10px] text-white/35">
+                  <p className="mt-2 text-[10px] uppercase tracking-[0.08em] text-muted">
                     {entry.fulfilled} fulfilled · {entry.avgResponseMinutes}m avg response
                   </p>
                 </div>

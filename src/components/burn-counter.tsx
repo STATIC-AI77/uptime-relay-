@@ -19,20 +19,20 @@ export function BurnCounter({ startAt }: { startAt: string }) {
   const seconds = Math.floor((elapsedMs % 60_000) / 1000);
 
   return (
-    <div className="border border-danger bg-danger/5 p-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="soft-card border-danger p-5">
+      <div className="flex flex-wrap items-end justify-between gap-5">
         <div>
-          <p className="label text-danger/70">Live downtime burn</p>
-          <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-danger sm:text-5xl">
+          <p className="label text-danger">Live downtime burn</p>
+          <p className="mt-2 font-mono text-3xl font-bold tracking-tight tabular-nums text-danger sm:text-5xl">
             ₹{burned.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
           </p>
-          <p className="mt-2 text-[11px] uppercase tracking-[0.14em] text-white/45">
+          <p className="mt-3 text-[11px] uppercase tracking-[0.14em] text-muted">
             {hours}h {minutes}m {seconds}s since incident start
           </p>
         </div>
         <label className="block">
           <span className="label block">Hourly downtime cost</span>
-          <span className="mt-1 flex items-center border border-edge bg-black/40 px-3">
+          <span className="mt-2 flex items-center rounded-[13px] border border-edge bg-paper-bright px-3 shadow-sm transition focus-within:border-forest-soft focus-within:shadow-[0_0_0_3px_rgba(120,150,129,0.2)]">
             <span className="text-danger">₹</span>
             <input
               type="number"
@@ -40,9 +40,9 @@ export function BurnCounter({ startAt }: { startAt: string }) {
               step={1000}
               value={hourlyCost}
               onChange={(event) => setHourlyCost(Number(event.target.value) || 0)}
-              className="w-32 bg-transparent py-2 text-sm tabular-nums text-white outline-none"
+              className="w-28 rounded-none border-0 bg-transparent px-1 py-2 text-sm tabular-nums text-ink outline-none focus:shadow-none focus-visible:outline-none"
             />
-            <span className="text-xs text-white/40">/hr</span>
+            <span className="text-xs text-muted">/hr</span>
           </span>
         </label>
       </div>

@@ -57,11 +57,11 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="label">Self-learning equivalence flywheel</p>
-          <p className="mt-1 text-[11px] text-white/45">
+          <p className="mt-1 text-[11px] text-ink-soft">
             Compile fuzzy AI resolutions into deterministic Tier-2 rules.
           </p>
         </div>
@@ -69,28 +69,28 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
           type="button"
           onClick={() => void generate()}
           disabled={busy}
-          className="border border-accent px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-accent disabled:opacity-40"
+          className="secondary-button px-4 py-2.5 text-[10px] disabled:opacity-40"
         >
           {busy ? "Working…" : "Compile into Permanent Equivalence Rule"}
         </button>
       </div>
       {pending.length > 0 ? (
         <div>
-          <p className="label mb-2">Pending AI rules</p>
+          <p className="label mb-3">Pending AI rules</p>
           <div className="space-y-2">
             {pending.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActive(item)}
-                className="flex w-full items-center justify-between gap-3 border border-edge bg-black/20 p-3 text-left hover:border-accent"
+                className="soft-card soft-card-hover flex w-full items-center justify-between gap-3 p-3 text-left"
               >
-                <span className="text-[11px] text-white">
+                <span className="font-mono text-[11px] font-semibold text-ink">
                   {item.primarySku} ↔ {item.equivalentSku}
                 </span>
                 <span
                   className={`status-pill ${
-                    item.status === "APPROVED" ? "border-success text-success" : "border-warning text-warning"
+                    item.status === "APPROVED" ? "border-success" : "border-warning"
                   }`}
                 >
                   {item.status}
@@ -101,44 +101,49 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
         </div>
       ) : null}
       {active ? (
-        <div className="fixed inset-0 z-500 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-lg border border-accent bg-panel p-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold uppercase tracking-[0.1em] text-accent">
+        <div
+          className="modal-backdrop fixed inset-0 z-[1100] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Equivalence review"
+        >
+          <div className="modal-card max-w-lg">
+            <div className="flex items-center justify-between gap-4">
+              <h3 className="panel-title">
                 Equivalence review
               </h3>
               <button
                 type="button"
                 onClick={() => setActive(null)}
-                className="text-white/50 hover:text-white"
+                className="ghost-button px-2 py-1 text-base"
               >
                 ✕
               </button>
             </div>
-            <div className="mt-5 border border-edge bg-black/30 p-4">
-              <p className="text-sm text-white">
+            <div className="soft-card border-accent mt-5 p-5">
+              <p className="text-sm font-semibold text-ink">
                 {active.primarySku} <span className="text-accent">↔</span> {active.equivalentSku}
               </p>
-              <p className="mt-1 text-[11px] text-white/45">
+              <p className="mt-1 text-[11px] text-ink-soft">
                 {active.primaryBrand} ↔ {active.equivalentBrand} · {active.category}
               </p>
-              <div className="mt-3 flex flex-wrap gap-1">
+              <div className="mt-4 flex flex-wrap gap-1.5">
                 {Object.entries(active.specs).map(([key, value]) => (
-                  <span key={key} className="border border-edge px-2 py-0.5 text-[9px] text-white/55">
+                  <span key={key} className="chip">
                     {key}: {value}
                   </span>
                 ))}
-                <span className="border border-success px-2 py-0.5 text-[9px] text-success">
+                <span className="status-pill border-success">
                   {Math.round(active.compatibilityScore * 100)}% compatibility
                 </span>
               </div>
-              <p className="mt-3 text-[11px] leading-relaxed text-white/55">{active.notes}</p>
+              <p className="mt-4 text-[11px] leading-relaxed text-ink-soft">{active.notes}</p>
             </div>
             <button
               type="button"
               onClick={() => void approve()}
               disabled={busy || active.status === "APPROVED"}
-              className="mt-5 w-full bg-accent py-3 text-xs font-bold uppercase tracking-[0.12em] text-black disabled:cursor-not-allowed disabled:opacity-40"
+              className="primary-button mt-5 w-full py-3 text-[10px] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {active.status === "APPROVED" ? "Approved" : "Approve & Save to Cluster Graph"}
             </button>

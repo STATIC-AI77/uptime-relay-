@@ -26,7 +26,7 @@ export function ConnectionStatusDot() {
 
   return (
     <span
-      className="inline-flex items-center gap-2 border border-edge px-2 py-1 text-[10px] uppercase tracking-[0.12em] text-white/55"
+      className="chip gap-2"
       title={`Realtime status: ${status}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${color}`} />

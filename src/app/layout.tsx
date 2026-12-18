@@ -1,11 +1,22 @@
 import type { Metadata } from "next";
-import { Geist_Mono } from "next/font/google";
+import { Geist_Mono, Inter, Manrope } from "next/font/google";
 import Link from "next/link";
 import { AuthButton } from "@/components/auth-button";
 import { ConnectionStatusDot } from "@/components/connection-status";
 import { DemoReset } from "@/components/demo-reset";
+import { NavLinks } from "@/components/nav-links";
 import { ToastProvider } from "@/components/toast-provider";
 import "./globals.css";
+
+const manrope = Manrope({
+  variable: "--font-manrope",
+  subsets: ["latin"],
+});
+
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+});
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -31,33 +42,50 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className={geistMono.variable}>
+    <html
+      lang="en"
+      className={`${manrope.variable} ${inter.variable} ${geistMono.variable}`}
+    >
+      <body>
         <ToastProvider>
-          <div className="min-h-screen">
-            <header className="border-b border-edge bg-panel/80 backdrop-blur">
-              <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3">
-                <Link href="/" className="text-sm font-bold tracking-[0.2em] text-accent">
-                  UPTIME<span className="text-white">RELAY</span>
+          <div className="flex min-h-screen flex-col">
+            <header className="sticky top-0 z-[1000] border-b border-edge bg-paper-bright/88 backdrop-blur-xl">
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
+                <Link href="/" className="flex shrink-0 items-center gap-2.5">
+                  <span className="brand-mark" aria-hidden="true">
+                    UR
+                  </span>
+                  <span className="brand-wordmark">
+                    UPTIME<span className="text-forest-main">RELAY</span>
+                  </span>
                 </Link>
-                <nav className="flex flex-wrap gap-4">
-                  {NAV.map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className="text-[11px] uppercase tracking-[0.14em] text-white/55 hover:text-accent"
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
-                </nav>
-                <div className="ml-auto flex items-center gap-4">
+                <div className="order-3 w-full min-w-0 lg:order-2 lg:w-auto lg:flex-1 lg:px-2">
+                  <NavLinks items={NAV} />
+                </div>
+                <div className="order-2 ml-auto flex shrink-0 items-center gap-2 lg:order-3">
                   <AuthButton />
                   <ConnectionStatusDot />
                 </div>
               </div>
             </header>
-            <main className="mx-auto w-full max-w-6xl px-5 py-8">{children}</main>
+            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+              {children}
+            </main>
+            <footer className="border-t border-edge/80 bg-paper/70">
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-[11px] text-muted sm:px-6 lg:px-8">
+                <div className="flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-forest-main" aria-hidden="true" />
+                  <span className="font-display font-bold uppercase tracking-[0.14em] text-forest-deep">
+                    UptimeRelay
+                  </span>
+                  <span className="text-edge-strong">·</span>
+                  <span>Hingna / Butibori MIDC industrial relay network</span>
+                </div>
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em]">
+                  Junction console
+                </span>
+              </div>
+            </footer>
             <DemoReset />
           </div>
         </ToastProvider>

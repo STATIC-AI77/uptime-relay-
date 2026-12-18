@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/ui";
+
 const SLIDES = [
   {
     eyebrow: "Problem",
@@ -57,23 +59,32 @@ const SLIDES = [
 
 export default function DeckPage() {
   return (
-    <div className="space-y-5">
-      {SLIDES.map((slide, index) => (
-        <article key={slide.title} className="panel flex gap-5 p-6">
-          <span className="text-2xl font-bold text-white/15">0{index + 1}</span>
-          <div>
-            <p className="label text-accent/70">{slide.eyebrow}</p>
-            <h2 className="mt-1 text-xl font-bold uppercase text-white">{slide.title}</h2>
-            <ul className="mt-3 space-y-1">
-              {slide.points.map((point) => (
-                <li key={point} className="text-xs text-white/50">
-                  — {point}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </article>
-      ))}
+    <div>
+      <PageHeader
+        eyebrow="Overview & economics"
+        title="Pitch deck"
+        description="Problem, economics, hyperlocal network, execution loop, architecture, and cluster immunity for UptimeRelay."
+      />
+      <div className="space-y-5">
+        {SLIDES.map((slide, index) => (
+          <article key={slide.title} className="slide-card flex flex-col gap-3 sm:flex-row sm:gap-6">
+            <span className="slide-number shrink-0">0{index + 1}</span>
+            <div className="min-w-0">
+              <p className="label text-purple-rich">{slide.eyebrow}</p>
+              <h2 className="mt-2 text-xl font-bold tracking-tight text-forest-deep sm:text-2xl">
+                {slide.title}
+              </h2>
+              <ul className="mt-4 space-y-2">
+                {slide.points.map((point) => (
+                  <li key={point} className="text-[13px] leading-relaxed text-ink-soft">
+                    — {point}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </article>
+        ))}
+      </div>
     </div>
   );
 }

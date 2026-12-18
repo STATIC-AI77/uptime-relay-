@@ -66,9 +66,9 @@ export function RadarMap({
       leaflet
         .circle(factory.location, {
           radius: radarActive ? 9500 : 4500,
-          color: radarActive ? "#ffb000" : "#31383f",
+          color: radarActive ? "#8b5cf6" : "#789681",
           weight: 1,
-          fillColor: radarActive ? "#ffb000" : "#31383f",
+          fillColor: radarActive ? "#8b5cf6" : "#789681",
           fillOpacity: 0.08,
           className: radarActive ? "radar-pulse" : "",
         })
@@ -88,7 +88,7 @@ export function RadarMap({
 
       units.forEach((unit) => {
         const color =
-          unit.status === "ONLINE" ? "#42e565" : unit.status === "OFFLINE" ? "#ff3b30" : "#ffb000";
+          unit.status === "ONLINE" ? "#2f7b5b" : unit.status === "OFFLINE" ? "#b4473f" : "#8b5cf6";
         leaflet
           .marker(unit.location, {
             icon: leaflet.divIcon({
@@ -105,14 +105,14 @@ export function RadarMap({
   }, [factory, ready, radarActive, units]);
 
   return (
-    <div className="relative h-[360px] w-full overflow-hidden border border-edge bg-[#0d1114]">
+    <div className="relative isolate z-0 h-[360px] w-full overflow-hidden rounded-[18px] border border-edge-strong bg-forest-pale/40 shadow-[inset_0_1px_0_rgba(255,253,248,0.8)]">
       <div ref={hostRef} className="absolute inset-0" />
       {!ready ? (
-        <div className="absolute inset-0 grid place-items-center text-xs text-white/40">
+        <div className="absolute inset-0 grid place-items-center bg-paper/70 text-xs font-medium tracking-[0.04em] text-muted">
           Initializing MIDC radar map...
         </div>
       ) : null}
-      <div className="pointer-events-none absolute bottom-2 left-2 z-400 bg-black/75 px-2 py-1 text-[9px] uppercase tracking-[0.12em] text-white/50">
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[450] rounded-full border border-edge bg-paper-bright/92 px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-soft shadow-sm backdrop-blur-sm">
         Hingna / Butibori MIDC · OpenStreetMap
       </div>
     </div>

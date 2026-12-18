@@ -65,40 +65,42 @@ export function VoiceSearch({
 
   return (
     <div>
-      <div className="flex items-stretch border border-edge bg-black/40">
-        <span className="px-3 py-3 text-danger">⌕</span>
+      <div className="control flex items-stretch overflow-hidden">
+        <span className="flex items-center px-3 text-lg text-forest-soft">⌕</span>
         <input
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           placeholder="Search part number or name — bearing, VFD, PLC..."
-          className="min-w-0 flex-1 bg-transparent py-3 text-sm text-white outline-none placeholder:text-white/25"
+          className="min-w-0 flex-1 rounded-none border-0 bg-transparent py-3 text-sm text-ink outline-none placeholder:text-muted focus:shadow-none focus-visible:outline-none"
         />
         <button
           type="button"
           onClick={listen}
           aria-label="Start voice search"
-          className={`border-l border-edge px-4 text-lg ${listening ? "animate-pulse bg-accent text-black" : "text-white/60 hover:text-accent"}`}
+          className={`flex shrink-0 items-center justify-center border-l border-edge px-4 text-lg transition ${
+            listening
+              ? "animate-pulse bg-accent text-paper-bright"
+              : "text-forest-main hover:bg-forest-pale hover:text-purple-rich"
+          }`}
         >
           ◉
         </button>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="label">Speech</span>
         {languages.map((language) => (
           <button
             key={language.code}
             type="button"
             onClick={() => onQuery(`${language.code} ${query.replace(/^(en-IN|hi-IN|mr-IN)\s*/, "")}`)}
-            className={`border px-2 py-1 text-[10px] uppercase tracking-[0.12em] ${
-              query.startsWith(language.code)
-                ? "border-accent text-accent"
-                : "border-edge text-white/40 hover:text-white"
+            className={`chip transition hover:brightness-95 ${
+              query.startsWith(language.code) ? "chip-active" : ""
             }`}
           >
             {language.label}
           </button>
         ))}
-        {error ? <span className="text-[10px] text-danger">{error}</span> : null}
+        {error ? <span className="chip border-danger bg-danger-soft text-danger">{error}</span> : null}
       </div>
     </div>
   );

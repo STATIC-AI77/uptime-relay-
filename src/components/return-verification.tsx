@@ -71,40 +71,43 @@ export function ReturnVerification({ token }: { token: string }) {
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        className="w-full border border-dashed border-edge bg-black/20 py-5 text-[11px] uppercase tracking-[0.12em] text-white/55 hover:border-accent"
+        className="upload-zone min-h-[132px] w-full cursor-pointer px-5 py-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft"
       >
+        <span className="mb-2 text-xl text-forest-main">◎</span>
         {imageBase64 ? "Retake return photo" : "Verify Return Photo"}
       </button>
       {imageBase64 ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={imageBase64} alt="Returned part" className="h-32 w-full border border-edge object-cover" />
+        <div className="overflow-hidden rounded-2xl border border-edge bg-paper-bright p-1 shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={imageBase64} alt="Returned part" className="h-36 w-full rounded-xl object-cover" />
+        </div>
       ) : null}
       <input
         value={notes}
         onChange={(event) => setNotes(event.target.value)}
         placeholder="Sealed SKF box returned intact"
-        className="w-full border border-edge bg-black/40 px-3 py-2 text-xs text-white outline-none placeholder:text-white/25"
+        className="control w-full px-3 py-2.5 text-xs"
       />
-      <label className="flex items-center gap-2 text-[11px] text-white/55">
+      <label className="flex items-center gap-3 rounded-xl border border-edge bg-paper/70 px-3 py-3 text-[11px] text-ink-soft">
         <input
           type="checkbox"
           checked={autoCompleteSwap}
           onChange={(event) => setAutoCompleteSwap(event.target.checked)}
-          className="accent-accent"
+          className="h-4 w-4"
         />
-        Auto-complete swap on successful verification
+        <span>Auto-complete swap on successful verification</span>
       </label>
       <button
         type="button"
         onClick={() => void verify()}
         disabled={busy || !imageBase64}
-        className="w-full border border-accent bg-accent py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-black disabled:opacity-40"
+        className="primary-button w-full px-4 py-3 text-[11px] disabled:opacity-45"
       >
         {busy ? "Verifying…" : "Run vision verification"}
       </button>
       {result ? (
-        <div className="border border-edge bg-black/20 p-4">
-          <div className="flex items-center justify-between gap-2">
+        <div className="soft-card p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
             <span
               className={`status-pill ${
                 result.verified ? "border-success text-success" : "border-danger text-danger"
@@ -112,30 +115,30 @@ export function ReturnVerification({ token }: { token: string }) {
             >
               {result.verified ? "VERIFIED" : "DISCREPANCY"}
             </span>
-            <span className="text-xs text-white/55">
+            <span className="rounded-full border border-edge bg-paper-bright px-2.5 py-1 text-[10px] font-semibold tracking-[0.06em] text-muted">
               {Math.round(result.confidence * 100)}% confidence
             </span>
           </div>
-          <p className="mt-3 text-[11px] leading-relaxed text-white/55">{result.reasoning}</p>
-          <div className="mt-3 grid grid-cols-3 gap-2 text-[10px]">
-            <span className={result.matchedSku ? "text-success" : "text-danger"}>
+          <p className="mt-4 text-[12px] leading-6 text-ink-soft">{result.reasoning}</p>
+          <div className="mt-4 grid gap-2 text-center text-[10px] font-semibold uppercase tracking-[0.08em] sm:grid-cols-3">
+            <span className={`rounded-xl border px-2.5 py-2 ${result.matchedSku ? "border-success/25 bg-success-soft text-success" : "border-danger/25 bg-danger-soft text-danger"}`}>
               SKU {result.matchedSku ? "match" : "mismatch"}
             </span>
-            <span className={result.quantityMatched ? "text-success" : "text-danger"}>
+            <span className={`rounded-xl border px-2.5 py-2 ${result.quantityMatched ? "border-success/25 bg-success-soft text-success" : "border-danger/25 bg-danger-soft text-danger"}`}>
               Qty {result.quantityMatched ? "match" : "mismatch"}
             </span>
-            <span className={result.conditionOk ? "text-success" : "text-danger"}>
+            <span className={`rounded-xl border px-2.5 py-2 ${result.conditionOk ? "border-success/25 bg-success-soft text-success" : "border-danger/25 bg-danger-soft text-danger"}`}>
               Condition {result.conditionOk ? "ok" : "issue"}
             </span>
           </div>
           {result.discrepancies.length > 0 ? (
-            <ul className="mt-3 space-y-1">
+            <ul className="mt-4 space-y-2 rounded-xl border border-danger/20 bg-danger-soft/60 px-3 py-3">
               {result.discrepancies.map((item) => (
-                <li key={item} className="text-[10px] text-danger">— {item}</li>
+                <li key={item} className="text-[11px] text-danger">— {item}</li>
               ))}
             </ul>
           ) : null}
-          <p className="mt-3 text-[10px] uppercase tracking-[0.12em] text-accent">
+          <p className="mt-4 inline-flex rounded-full border border-forest-soft/30 bg-forest-pale px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-forest-main">
             Swap {result.swap.id} · {result.swap.status}
           </p>
         </div>

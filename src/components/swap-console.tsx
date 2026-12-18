@@ -18,67 +18,86 @@ export function SwapConsole() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="border border-edge bg-black/20 p-4">
-        <p className="label mb-3">Swap state</p>
-        <div className="flex flex-wrap items-center gap-1">
+    <div className="space-y-5">
+      <div className="soft-card p-5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="label">Swap state</p>
+          <span className="chip purple-badge">Live workflow</span>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           {SWAP_STEPS.map((step: SwapStep, index) => (
-            <div key={step} className="flex items-center gap-1">
+            <div key={step} className="flex items-center gap-2">
               <span
-                className={`px-2 py-1 text-[9px] uppercase tracking-[0.1em] ${
-                  index <= stepIndex ? "bg-accent text-black" : "bg-white/5 text-white/25"
+                className={`rounded-full border px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${
+                  index === stepIndex
+                    ? "border-forest-deep bg-forest-main text-paper-bright shadow-sm ring-2 ring-purple/30"
+                    : index < stepIndex
+                      ? "border-forest-deep bg-forest-main text-paper-bright shadow-sm"
+                      : "border-edge bg-paper-bright text-muted"
                 }`}
               >
                 {step.replace("_", " ")}
               </span>
               {index < SWAP_STEPS.length - 1 ? (
-                <span className="text-white/20">→</span>
+                <span className="text-muted/60">→</span>
               ) : null}
             </div>
           ))}
         </div>
-        <div className="mt-3 h-1 w-full bg-white/10">
+        <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-edge/70">
           <div
-            className="h-full bg-accent transition-[width] duration-700"
+            className="h-full rounded-full bg-forest-main transition-[width] duration-700"
             style={{ width: `${((stepIndex + 1) / SWAP_STEPS.length) * 100}%` }}
           />
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-3">
         <button
           type="button"
           onClick={trigger}
-          className="border border-accent bg-accent px-4 py-2 text-[11px] font-bold uppercase tracking-[0.12em] text-black"
+          className="primary-button px-4 py-2.5 text-[11px]"
         >
           Trigger Atomic Swap
         </button>
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="border border-edge px-4 py-2 text-[11px] uppercase tracking-[0.12em] text-white/60"
+          className="secondary-button px-4 py-2.5 text-[11px]"
         >
           Review 3-way confirmation
         </button>
         <Link
           href="/rgp/RGP-DEMO-7F3A"
-          className="border border-edge px-4 py-2 text-[11px] uppercase tracking-[0.12em] text-white/60"
+          className="ghost-button px-4 py-2.5 text-[11px]"
         >
           Open QR gate pass →
         </Link>
       </div>
 
       {open ? (
-        <div className="fixed inset-0 z-500 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-xl border border-accent bg-panel p-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold uppercase tracking-[0.1em] text-accent">
-                3-way atomic swap confirmation
-              </h3>
+        <div
+          className="modal-backdrop fixed inset-0 z-[1100] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="3-way atomic swap confirmation"
+        >
+          <div className="modal-card max-w-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-edge pb-4">
+              <div>
+                <p className="label text-purple">Escrow workflow</p>
+                <h3 className="mt-2 text-xl font-bold tracking-[-0.03em] text-ink">
+                  3-way atomic swap confirmation
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  Confirm the escrow lock, seller payout, and replacement purchase order before issuing the gate pass.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="text-white/50 hover:text-white"
+                className="secondary-button h-10 w-10 px-0 text-base"
+                aria-label="Close"
               >
                 ✕
               </button>
@@ -101,25 +120,36 @@ export function SwapConsole() {
                   amount: "PO created",
                 },
               ].map((row) => (
-                <div key={row.label} className="border border-edge bg-black/30 p-4">
-                  <div className="flex justify-between gap-3">
-                    <span className="text-sm text-white">{row.label}</span>
-                    <span className="text-sm font-bold text-accent">{row.amount}</span>
+                <div key={row.label} className="soft-card flex items-start justify-between gap-4 p-4">
+                  <div>
+                    <p className="text-sm font-semibold text-ink">{row.label}</p>
+                    <p className="mt-1 text-[11px] leading-5 text-muted">{row.detail}</p>
                   </div>
-                  <p className="mt-1 text-[11px] text-white/45">{row.detail}</p>
+                  <span className="rounded-full border border-forest-soft/30 bg-forest-pale px-3 py-1.5 text-[11px] font-bold tracking-[0.02em] text-forest-deep">
+                    {row.amount}
+                  </span>
                 </div>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setStepIndex(5);
-                setOpen(false);
-              }}
-              className="mt-5 w-full bg-accent py-3 text-xs font-bold uppercase tracking-[0.12em] text-black"
-            >
-              Confirm and issue RGP
-            </button>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setStepIndex(5);
+                  setOpen(false);
+                }}
+                className="primary-button flex-1 px-4 py-3 text-[11px]"
+              >
+                Confirm and issue RGP
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="secondary-button px-4 py-3 text-[11px]"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

@@ -59,22 +59,22 @@ export default function LoginPage() {
             type="button"
             onClick={handleGoogleSignIn}
             disabled={loading}
-            className="flex w-full items-center justify-center gap-3 border border-accent bg-accent/10 px-4 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-accent transition hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
+            className="primary-button w-full gap-3 px-5 py-3 text-xs tracking-[0.14em]"
           >
             {loading ? "Redirecting to Google..." : "Continue with Google"}
           </button>
 
           {error ? (
-            <p className="border border-danger/50 bg-danger/10 p-3 text-xs text-danger">
+            <p className="soft-card border-danger p-3 text-xs text-danger">
               {error}
             </p>
           ) : null}
 
           {!isSupabaseConfigured ? (
-            <p className="text-[11px] leading-relaxed text-white/50">
-              Configure <code className="text-white/80">NEXT_PUBLIC_SUPABASE_URL</code>{" "}
-              and <code className="text-white/80">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{" "}
-              in <code className="text-white/80">.env.local</code> to enable Google OAuth.
+            <p className="text-[11px] leading-relaxed text-ink-soft">
+              Configure <code className="rounded bg-forest-pale px-1 py-0.5 font-mono text-[11px] text-forest-deep">NEXT_PUBLIC_SUPABASE_URL</code>{" "}
+              and <code className="rounded bg-forest-pale px-1 py-0.5 font-mono text-[11px] text-forest-deep">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{" "}
+              in <code className="rounded bg-forest-pale px-1 py-0.5 font-mono text-[11px] text-forest-deep">.env.local</code> to enable Google OAuth.
             </p>
           ) : null}
         </div>

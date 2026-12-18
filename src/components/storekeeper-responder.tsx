@@ -128,14 +128,16 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
 
   return (
     <div className="mx-auto w-full max-w-xl">
-      <div className="mb-5 flex gap-2">
+      <div className="soft-card mb-5 flex gap-2 p-2">
         {(Object.keys(DICTIONARY) as Language[]).map((code) => (
           <button
             key={code}
             type="button"
             onClick={() => setLanguage(code)}
-            className={`flex-1 border py-2 text-[11px] uppercase tracking-[0.14em] ${
-              language === code ? "border-accent bg-accent text-black" : "border-edge text-white/50"
+            className={`flex-1 rounded-xl border px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] transition ${
+              language === code
+                ? "border-forest-deep bg-forest-main text-paper-bright shadow-sm"
+                : "border-edge bg-paper-bright/70 text-ink-soft hover:border-forest-soft hover:bg-forest-pale"
             }`}
           >
             {code === "en" ? "English" : code === "hi" ? "हिंदी" : "मराठी"}
@@ -143,11 +145,11 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
         ))}
       </div>
 
-      <section className="panel min-h-[70vh] p-5">
-        <div className="flex items-center justify-between border-b border-edge pb-4">
-          <div>
+      <section className="panel min-h-[70vh] p-6 sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-edge pb-5">
+          <div className="min-w-0">
             <p className="label">{unit.name}</p>
-            <p className="mt-1 text-xs text-white/45">{unit.id}</p>
+            <p className="mt-2 text-xs font-medium tracking-[0.02em] text-muted">{unit.id}</p>
           </div>
           <span className="status-pill border-success text-success">
             <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-success" />
@@ -156,35 +158,45 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
         </div>
 
         {alert ? (
-          <div className="mt-5 animate-[flash_1s_ease-in-out_2] border-2 border-accent bg-accent/10 p-5">
-            <p className="label text-accent">{copy.incoming}</p>
-            <h2 className="mt-2 text-xl font-bold uppercase tracking-[0.05em] text-white">
-              {alert.part}
-            </h2>
-            <p className="mt-1 text-xs text-white/50">{alert.sku}</p>
-            <div className="mt-4">
-              <div className="flex justify-between text-[10px] uppercase tracking-[0.12em] text-white/50">
-                <span>Response window</span>
-                <span>{remaining}s</span>
+          <div className="mt-6 animate-[flash_1s_ease-in-out_2] rounded-[22px] border border-warning/45 bg-gradient-to-b from-warning-soft to-paper-bright p-5 shadow-[inset_0_1px_0_rgba(255,253,248,0.9)]">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="label text-warning">{copy.incoming}</p>
+                <h2 className="mt-2 text-2xl font-bold tracking-[-0.03em] text-ink">
+                  {alert.part}
+                </h2>
+                <p className="mt-1 text-xs font-medium tracking-[0.06em] text-muted">{alert.sku}</p>
               </div>
-              <div className="mt-1 h-2 w-full bg-white/10">
+              <span className="status-pill border-warning text-warning">Live</span>
+            </div>
+            <div className="mt-5">
+              <div className="flex justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                <span>Response window</span>
+                <span className="text-ink">{remaining}s</span>
+              </div>
+              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-edge/70">
                 <div
-                  className="h-full bg-accent transition-[width] duration-1000"
+                  className="h-full rounded-full bg-forest-main transition-[width] duration-1000"
                   style={{ width: `${(remaining / 60) * 100}%` }}
                 />
               </div>
             </div>
-            <div className="mt-4 flex items-center justify-between border border-danger bg-danger/10 p-3">
-              <span className="label text-danger/70">{copy.bounty}</span>
-              <span className="text-lg font-bold text-danger">₹{alert.bounty}</span>
+            <div className="soft-card mt-5 flex flex-wrap items-center justify-between gap-3 border-danger/25 bg-danger-soft/70 p-4">
+              <div>
+                <span className="label text-danger">{copy.bounty}</span>
+                <p className="mt-1 text-[11px] text-ink-soft">Priority response incentive for this request</p>
+              </div>
+              <span className="text-2xl font-bold tracking-[-0.02em] text-danger">₹{alert.bounty}</span>
             </div>
 
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setAvailable(true)}
-                className={`min-h-16 border-2 px-2 text-sm font-bold uppercase ${
-                  available ? "border-success bg-success text-black" : "border-edge text-white/60"
+                className={`min-h-16 rounded-2xl border px-3 py-3 text-sm font-bold tracking-[0.01em] transition ${
+                  available
+                    ? "border-success bg-success text-paper-bright shadow-sm"
+                    : "border-edge bg-paper-bright text-ink-soft hover:border-forest-soft hover:bg-forest-pale"
                 }`}
               >
                 {copy.haveStock}
@@ -192,22 +204,24 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
               <button
                 type="button"
                 onClick={() => setAvailable(false)}
-                className={`min-h-16 border-2 px-2 text-sm font-bold uppercase ${
-                  !available ? "border-danger bg-danger text-white" : "border-edge text-white/60"
+                className={`min-h-16 rounded-2xl border px-3 py-3 text-sm font-bold tracking-[0.01em] transition ${
+                  !available
+                    ? "border-danger bg-danger text-paper-bright shadow-sm"
+                    : "border-edge bg-paper-bright text-ink-soft hover:border-danger/40 hover:bg-danger-soft/40"
                 }`}
               >
                 {copy.notAvailable}
               </button>
             </div>
 
-            <label className="mt-4 block">
+            <label className="mt-5 block">
               <span className="label">{copy.quantity}</span>
               <input
                 type="number"
                 min={0}
                 value={quantity}
                 onChange={(event) => setQuantity(event.target.value)}
-                className="mt-1 w-full border border-edge bg-black/40 px-3 py-3 text-lg text-white outline-none"
+                className="control mt-2 w-full px-4 py-3 text-lg font-semibold"
               />
             </label>
 
@@ -225,37 +239,38 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="mt-3 w-full border border-edge py-3 text-xs uppercase tracking-[0.12em] text-white/65 hover:border-accent"
+              className="secondary-button mt-4 w-full px-4 py-3 text-[11px]"
             >
               {copy.photo}
             </button>
             {photo ? (
-              <div className="mt-3 h-24 overflow-hidden border border-success">
+              <div className="mt-3 overflow-hidden rounded-2xl border border-success/40 bg-paper-bright p-1 shadow-sm">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photo} alt="Shelf verification" className="h-full w-full object-cover" />
+                <img src={photo} alt="Shelf verification" className="h-28 w-full rounded-xl object-cover" />
               </div>
             ) : null}
 
             <button
               type="button"
               onClick={respond}
-              className="mt-4 w-full bg-accent py-4 text-sm font-bold uppercase tracking-[0.14em] text-black"
+              className="primary-button mt-5 w-full px-4 py-4 text-sm"
             >
               {copy.confirm}
             </button>
           </div>
         ) : (
-          <div className="mt-16 text-center">
-            <div className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-success/40 text-3xl text-success">
+          <div className="mt-14 flex flex-col items-center px-2 py-10 text-center">
+            <div className="relative grid h-24 w-24 place-items-center rounded-full border border-success/30 bg-success-soft text-4xl text-success shadow-sm">
+              <span className="absolute inset-0 rounded-full border border-success/20" />
               ◉
             </div>
-            <p className="mt-5 text-sm text-white/70">{copy.idle.replace("{id}", unit.id)}</p>
+            <p className="mt-6 max-w-sm text-sm leading-7 text-ink-soft">{copy.idle.replace("{id}", unit.id)}</p>
             {responded ? (
-              <p className="mt-4 border border-success bg-success/10 p-3 text-sm text-success">
+              <p className="soft-card mt-5 w-full border-success/35 bg-success-soft px-4 py-3 text-sm font-medium text-success">
                 {copy.responded}
               </p>
             ) : null}
-            <p className="mt-8 text-[10px] uppercase tracking-[0.14em] text-white/25">
+            <p className="mt-8 rounded-full border border-edge bg-paper/70 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
               Trigger a laptop ping from /ingest to test this phone view
             </p>
           </div>

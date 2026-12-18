@@ -25,9 +25,9 @@ export default async function RgpPage({
         title={`RGP ${pass.token}`}
         description="Returnable Gate Pass authorizing inter-factory transfer of matched stock. Show the QR to MIDC gate security."
       />
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Panel title="Gate pass">
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid gap-6 sm:grid-cols-2">
             <div>
               <Field label="Status" value={<StatusPill status={pass.status} />} />
               <Field label="Swap ID" value="SWAP-4471" />
@@ -46,16 +46,16 @@ export default async function RgpPage({
           </div>
         </Panel>
         <Panel title="Scan at gate">
-          <div className="mx-auto w-fit bg-white p-3">
+          <div className="mx-auto scan-card max-w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qr} alt={`QR code for ${pass.token}`} className="h-48 w-48" />
+            <img src={qr} alt={`QR code for ${pass.token}`} className="h-48 w-48 max-w-full rounded-lg" />
           </div>
-          <p className="mt-3 text-center text-[10px] uppercase tracking-[0.12em] text-white/40">
+          <p className="mt-4 break-all text-center text-[10px] uppercase tracking-[0.12em] text-muted">
             /rgp/verify/{pass.token}
           </p>
         </Panel>
       </div>
-      <div className="mt-5">
+      <div className="mt-6">
         <Panel title="Return-condition vision verification (optional)">
           <ReturnVerification token={pass.token} />
         </Panel>

@@ -10,16 +10,13 @@ export function PageHeader({
   description?: string;
 }) {
   return (
-    <div className="mb-7">
-      <p className="label">{eyebrow}</p>
-      <h1 className="mt-2 text-2xl font-bold uppercase tracking-[0.08em] text-white sm:text-3xl">
-        {title}
-      </h1>
-      {description ? (
-        <p className="mt-2 max-w-2xl text-xs leading-relaxed text-white/50">
-          {description}
-        </p>
-      ) : null}
+    <div className="mb-8">
+      <p className="label flex items-center gap-2">
+        <span className="inline-block h-1.5 w-1.5 rounded-full bg-purple" />
+        {eyebrow}
+      </p>
+      <h1 className="page-title mt-3">{title}</h1>
+      {description ? <p className="page-description mt-3">{description}</p> : null}
     </div>
   );
 }
@@ -34,8 +31,8 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`panel p-5 ${className}`}>
-      <h2 className="label mb-4 border-b border-edge pb-3">{title}</h2>
+    <section className={`panel p-6 ${className}`}>
+      <h2 className="panel-title mb-5 border-b border-edge pb-3">{title}</h2>
       {children}
     </section>
   );
@@ -49,9 +46,9 @@ export function Field({
   value: ReactNode;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-edge/60 py-2 last:border-0">
-      <span className="label">{label}</span>
-      <span className="value text-right">{value}</span>
+    <div className="field-row">
+      <span className="label shrink-0">{label}</span>
+      <span className="value min-w-0 break-words text-left sm:text-right">{value}</span>
     </div>
   );
 }

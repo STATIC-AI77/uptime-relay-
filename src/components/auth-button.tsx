@@ -47,9 +47,7 @@ export function AuthButton() {
 
   if (loading) {
     return (
-      <span className="text-[11px] uppercase tracking-[0.14em] text-white/40">
-        Auth...
-      </span>
+      <span className="chip">Auth...</span>
     );
   }
 
@@ -58,7 +56,7 @@ export function AuthButton() {
     return (
       <div className="flex items-center gap-3">
         <span
-          className="hidden max-w-[160px] truncate text-[11px] text-white/70 sm:inline"
+          className="hidden max-w-[160px] truncate text-[11px] text-ink-soft sm:inline"
           title={label}
         >
           {label}
@@ -66,7 +64,7 @@ export function AuthButton() {
         <button
           type="button"
           onClick={handleSignOut}
-          className="border border-edge px-2.5 py-1 text-[11px] uppercase tracking-[0.14em] text-white/75 transition hover:border-accent hover:text-accent"
+          className="secondary-button px-3 py-1.5 text-[10px]"
         >
           Sign out
         </button>
@@ -77,7 +75,7 @@ export function AuthButton() {
   return (
     <Link
       href="/login"
-      className="border border-edge px-2.5 py-1 text-[11px] uppercase tracking-[0.14em] text-white/75 transition hover:border-accent hover:text-accent"
+      className="secondary-button px-3 py-1.5 text-[10px]"
     >
       Sign in
     </Link>
