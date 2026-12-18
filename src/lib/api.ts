@@ -26,9 +26,16 @@ const API_BASE_URL =
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:4000/ws";
 const CHANNEL_NAME = "uptime-relay:events";
 
+export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "offline" | "mock";
+
+export interface SubscribeHandle {
+  unsubscribe: () => void;
+  getStatus: () => ConnectionStatus;
+}
+
 function nowIso(): string {
   if (typeof window === "undefined") return "2025-01-01T00:00:00.000Z";
-  return nowIso();
+  return new Date().toISOString();
 }
 
 function clone<T>(value: T): T {
@@ -77,7 +84,8 @@ export interface RelayClient {
   ingestEvent(input: IngestEventInput): Promise<IngestResponse>;
   getRgp(token: string): Promise<RgpResponse>;
   getImmunity(): Promise<ImmunityResponse>;
-  subscribe(handler: EventHandler): () => void;
+  resetDemo(): Promise<{ ok: boolean; resetAt: string }>;
+  subscribe(handler: EventHandler): SubscribeHandle;
   publish(event: UptimeEvent): void;
 }
 
@@ -118,9 +126,7 @@ const mockClient: RelayClient = {
       };
       mockPings[input.unitId] = [ping, ...(mockPings[input.unitId] ?? [])];
       unit.lastPingAt = ping.at;
-      mockClient.publish(
-        makeEvent("unit.ping", { ping, unit }, "mock"),
-      );
+      mockClient.publish(makeEvent("unit.ping", { ping, unit }, "mock"));
     }
     if (input.type === "STATUS_REPORT" && unit) {
       const next = input.payload.status as typeof unit.status;
@@ -153,18 +159,26 @@ const mockClient: RelayClient = {
     });
   },
 
+  async resetDemo() {
+    window.location.reload();
+    return { ok: true, resetAt: nowIso() };
+  },
+
   subscribe(handler) {
     if (typeof window === "undefined" || !("BroadcastChannel" in window)) {
-      return () => {};
+      return { unsubscribe: () => {}, getStatus: () => "mock" as const };
     }
     const channel = new BroadcastChannel(CHANNEL_NAME);
     const listener = (message: MessageEvent<unknown>) => {
       if (isUptimeEvent(message.data)) handler(message.data);
     };
     channel.addEventListener("message", listener);
-    return () => {
-      channel.removeEventListener("message", listener);
-      channel.close();
+    return {
+      unsubscribe: () => {
+        channel.removeEventListener("message", listener);
+        channel.close();
+      },
+      getStatus: () => "mock" as const,
     };
   },
 
@@ -189,10 +203,18 @@ const realClient: RelayClient = {
     }),
   getRgp: (token) => request<RgpResponse>(`/rgp/${encodeURIComponent(token)}`),
   getImmunity: () => request<ImmunityResponse>("/immunity"),
+  resetDemo: () =>
+    request<{ ok: boolean; resetAt: string }>("/demo/reset", { method: "POST" }),
 
   subscribe(handler) {
-    if (typeof window === "undefined") return () => {};
-    const socket = new WebSocket(WS_URL);
+    if (typeof window === "undefined") {
+      return { unsubscribe: () => {}, getStatus: () => "offline" as const };
+    }
+    let socket: WebSocket | null = null;
+    let retryTimer = 0;
+    let status: ConnectionStatus = "connecting";
+    let disposed = false;
+
     const listener = (message: MessageEvent<string>) => {
       try {
         const parsed: unknown = JSON.parse(message.data);
@@ -201,15 +223,38 @@ const realClient: RelayClient = {
         // Ignore malformed frames; contract versioning handles compatibility.
       }
     };
-    socket.addEventListener("message", listener);
-    return () => {
-      socket.removeEventListener("message", listener);
-      socket.close();
+
+    const connect = () => {
+      if (disposed) return;
+      status = socket ? "reconnecting" : "connecting";
+      socket = new WebSocket(WS_URL);
+      socket.addEventListener("open", () => {
+        status = "connected";
+      });
+      socket.addEventListener("message", listener);
+      socket.addEventListener("close", () => {
+        status = "reconnecting";
+        retryTimer = window.setTimeout(connect, 1500);
+      });
+      socket.addEventListener("error", () => {
+        status = "offline";
+        socket?.close();
+      });
+    };
+    connect();
+
+    return {
+      unsubscribe: () => {
+        disposed = true;
+        window.clearTimeout(retryTimer);
+        socket?.removeEventListener("message", listener);
+        socket?.close();
+      },
+      getStatus: () => status,
     };
   },
 
   publish(event) {
-    // Server-originated events are not published from the browser in real mode.
     void event;
   },
 };

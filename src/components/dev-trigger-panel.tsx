@@ -9,9 +9,10 @@ export function DevTriggerPanel() {
   const connected = apiClient.isMock;
 
   useEffect(() => {
-    return apiClient.subscribe((event) => {
+    const handle = apiClient.subscribe((event) => {
       setEvents((current) => [event, ...current].slice(0, 8));
     });
+    return () => handle.unsubscribe();
   }, []);
 
   function trigger(type: "ping" | "status") {

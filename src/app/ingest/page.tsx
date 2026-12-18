@@ -1,4 +1,5 @@
 import { DevTriggerPanel } from "@/components/dev-trigger-panel";
+import { GhostUploader } from "@/components/ghost-uploader";
 import { PageHeader, Panel } from "@/components/ui";
 import { apiClient } from "@/lib/api";
 
@@ -6,9 +7,9 @@ export default function IngestPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Agent channel"
+        eyebrow="Agent channel / ghost inventory"
         title="Ingest"
-        description="Manual trigger surface for PING and STATUS_REPORT events. Open two tabs to verify BroadcastChannel fan-out."
+        description="Simulate MIDC pings, then upload messy factory inventory artifacts and inspect probabilistic extraction."
       />
       <div className="grid gap-5 lg:grid-cols-2">
         <DevTriggerPanel />
@@ -25,6 +26,11 @@ export default function IngestPage() {
           <p className="mt-4 text-[10px] uppercase tracking-[0.14em] text-white/35">
             Mode: {apiClient.isMock ? "mock" : "real"}
           </p>
+        </Panel>
+      </div>
+      <div className="mt-5">
+        <Panel title="Ghost Inventory Uploader">
+          <GhostUploader />
         </Panel>
       </div>
     </div>
