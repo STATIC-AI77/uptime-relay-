@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { AuthButton } from "@/components/auth-button";
 import { ConnectionStatusDot } from "@/components/connection-status";
 import { DemoReset } from "@/components/demo-reset";
 import { ToastProvider } from "@/components/toast-provider";
@@ -49,7 +50,8 @@ export default function RootLayout({
                     </Link>
                   ))}
                 </nav>
-                <div className="ml-auto">
+                <div className="ml-auto flex items-center gap-4">
+                  <AuthButton />
                   <ConnectionStatusDot />
                 </div>
               </div>
