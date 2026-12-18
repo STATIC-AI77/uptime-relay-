@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
+  --color-edge: var(--edge);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --font-mono: var(--font-geist-mono);
+}
+
+:root {
+  --background: #080a0c;
+  --foreground: #f2f4f6;
+  --panel: #111418;
+  --edge: #31383f;
+  --accent: #ffb000;
+  --danger: #ff3b30;
+  --warning: #ffb000;
+  --success: #42e565;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+::selection {
+  background: var(--accent);
+  color: #000;
+}
+
+@layer components {
+  .panel {
+    @apply border border-edge bg-panel;
+  }
+  .label {
+    @apply text-[11px] uppercase tracking-[0.18em] text-white/45;
+  }
+  .value {
+    @apply font-mono text-sm text-white;
+  }
+  .status-pill {
+    @apply inline-flex items-center border px-2 py-0.5 text-[11px] uppercase tracking-[0.14em];
+  }
+}
