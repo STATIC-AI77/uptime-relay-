@@ -1,6 +1,6 @@
 /**
- * UptimeRelay contract types (Phase 1)
- * Shared domain types used by UI, mock fixtures, and realtime payloads.
+ * UptimeRelay contract types
+ * Shared domain types used by UI, mock fixtures, API client, and realtime payloads.
  */
 
 export type UnitStatus = "ONLINE" | "DEGRADED" | "OFFLINE" | "UNKNOWN";
@@ -8,6 +8,26 @@ export type UnitStatus = "ONLINE" | "DEGRADED" | "OFFLINE" | "UNKNOWN";
 export type CrisisSeverity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 
 export type CrisisStatus = "ACTIVE" | "CONTAINED" | "RESOLVED";
+
+export type ClusterZone = "HINGNA_MIDC" | "BUTIBORI_MIDC" | "MIHAN";
+
+export type InventorySourceType =
+  | "HANDWRITTEN_REGISTER"
+  | "TALLY_CSV"
+  | "GST_INVOICE_PDF"
+  | "MANUAL_SEED";
+
+export type SwapLifecycleStatus =
+  | "OPEN"
+  | "PINGING"
+  | "CONFIRMED"
+  | "ESCROW_LOCKED"
+  | "RGP_ISSUED"
+  | "RESTOCK_ORDERED"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export type PingResponseStatus = "YES_IN_STOCK" | "UNAVAILABLE";
 
 export interface GeoPoint {
   lat: number;
@@ -22,6 +42,9 @@ export interface Unit {
   location?: GeoPoint;
   storekeeperName?: string;
   supplies?: SupplyItem[];
+  type?: string;
+  zone?: string;
+  trustScore?: number;
 }
 
 export interface SupplyItem {
@@ -73,7 +96,7 @@ export interface RgpToken {
   issuedAt: string; // ISO timestamp
   expiresAt: string; // ISO timestamp
   redeemedAt?: string | null;
-  status: "ACTIVE" | "REDEEMED" | "EXPIRED" | "REVOKED";
+  status: "ACTIVE" | "REDEEMED" | "EXPIRED" | "REVOKED" | string;
 }
 
 export interface ImmunityRecord {
@@ -86,16 +109,28 @@ export interface ImmunityRecord {
 }
 
 export interface TrustScore {
-  factory: string;
-  score: number;
-  fulfilled: number;
-  avgResponseMinutes: number;
+  factory?: string;
+  score?: number;
+  fulfilled?: number;
+  avgResponseMinutes?: number;
+  // Real backend leaderboard shape
+  unitId?: string;
+  unitName?: string;
+  type?: string;
+  trustScore?: number;
+  swapsCompleted?: number;
+}
+
+export interface HealthResponse {
+  uptime: number;
+  message: string;
+  date: string;
 }
 
 export interface ApiError {
   code: string;
   message: string;
-  details?: Record<string, unknown>;
+  details?: unknown;
 }
 
 export interface ApiResult<T> {
@@ -109,12 +144,14 @@ export interface CrisisListResponse {
   crises: Crisis[];
   units: Unit[];
   generatedAt: string;
+  isFallback?: boolean;
 }
 
 export interface StorekeeperResponse {
   unit: Unit;
   recentPings: Ping[];
   activeCrises: Crisis[];
+  isFallback?: boolean;
 }
 
 export interface IngestResponse {
@@ -126,20 +163,53 @@ export interface IngestResponse {
 export interface RgpResponse {
   token: RgpToken;
   unit: Unit | null;
+  isFallback?: boolean;
+}
+
+export interface RgpVerifyResponse {
+  verified: boolean;
+  message?: string;
+  gatePass?: Partial<RgpToken> & {
+    token?: string;
+    swapId?: string;
+    borrowerUnitId?: string;
+    lenderUnitId?: string;
+    sku?: string;
+    partName?: string;
+    quantity?: number;
+    borrowerGstin?: string;
+    lenderGstin?: string;
+    issuedAt?: string;
+    expiresAt?: string;
+    status?: string;
+  };
+  swap?: {
+    id: string;
+    status: string;
+    sku?: string;
+    partMrpInr?: number;
+    bountyInr?: number;
+    escrowInr?: number;
+    borrowerUnitId?: string;
+    lenderUnitId?: string;
+  };
+  [key: string]: unknown;
 }
 
 export interface ImmunityResponse {
   records: ImmunityRecord[];
   generatedAt: string;
+  isFallback?: boolean;
 }
 
+/** Matches live backend Zod enum for inventory & cluster pools */
 export type MarketplaceCategory =
   | "BEARING"
-  | "VFD"
-  | "PLC"
-  | "SEAL"
-  | "MOTOR"
-  | "ELECTRICAL"
+  | "V_BELT"
+  | "PROXIMITY_SENSOR"
+  | "SOLENOID_VALVE"
+  | "VFD_DRIVE"
+  | "HYDRAULIC_VALVE"
   | "OTHER";
 
 export interface AiExtraction {
@@ -184,7 +254,7 @@ export interface CrisisSearchRequest {
   imageBase64?: string;
   partDescription?: string;
   category?: string;
-  hourlyDowntimeCostInr?: number;
+  hourlyDowntimeCostInr: number;
   oemLeadTimeHours?: number;
 }
 
@@ -230,8 +300,8 @@ export interface BroadcastPingRequest {
   sku: string;
   tier: 1 | 2 | 3;
   bountyInr: number;
-  requestingUnitName: string;
-  partName: string;
+  requestingUnitName?: string;
+  partName?: string;
 }
 
 export interface BroadcastPingRecord {
@@ -253,6 +323,64 @@ export interface BroadcastPingResponse {
   pings: BroadcastPingRecord[];
   rankedTargets: PingCandidate[];
   expiresInSeconds: number;
+}
+
+export interface PingRespondRequest {
+  unitId: string;
+  status: PingResponseStatus;
+  quantity?: number;
+  verificationPhotoUrl?: string;
+}
+
+export interface PingRespondResponse {
+  ping: BroadcastPingRecord;
+  swap?: MarketplaceSwap | null;
+  [key: string]: unknown;
+}
+
+export interface UploadShelfPhotoRequest {
+  pingId: string;
+  imageBase64: string;
+  mimeType?: string;
+}
+
+export interface UploadShelfPhotoResponse {
+  photoUrl: string;
+  pingId?: string;
+  [key: string]: unknown;
+}
+
+export interface CreateSwapRequest {
+  crisisId: string;
+  pingId: string;
+  borrowerUnitId: string;
+  lenderUnitId: string;
+  sku: string;
+  tier: 1 | 2 | 3;
+  partMrpInr: number;
+  bountyInr?: number;
+}
+
+export interface TransitionSwapRequest {
+  nextStatus: SwapLifecycleStatus;
+}
+
+export interface SwapResponse {
+  swap: MarketplaceSwap;
+  [key: string]: unknown;
+}
+
+export interface GenerateRgpResponse {
+  gatePass: Partial<RgpToken> & {
+    token: string;
+    swapId?: string;
+    qrPayload?: string;
+    status?: string;
+    issuedAt?: string;
+    expiresAt?: string;
+  };
+  swap?: MarketplaceSwap;
+  [key: string]: unknown;
 }
 
 export interface EquivalentSuggestion {
@@ -340,24 +468,25 @@ export interface ClusterRecommendationsResponse {
 }
 
 export interface CreateClusterPoolInput {
-  zone: string;
+  zone: ClusterZone;
   sku: string;
   partName: string;
-  category: string;
+  category: MarketplaceCategory | string;
   affectedUnitsCount: number;
   breakdownsLast90Days: number;
   unitCostInr: number;
   perUnitContributionInr: number;
   anchorDealerUnitId: string;
   anchorDealerName: string;
-  estimatedDispatchMinutes: number;
+  estimatedDispatchMinutes?: number;
 }
 
 export interface InventoryIngestRequest {
   unitId: string;
-  sourceType: string;
+  sourceType: InventorySourceType;
   fileName?: string;
   contentBase64?: string;
+  rawText?: string;
 }
 
 export interface InventoryIngestResponse {
@@ -375,7 +504,7 @@ export interface MarketplaceImageInput {
 
 export interface OrgEnsureRequest {
   userId: string;
-  email: string;
+  email?: string;
   orgName?: string;
 }
 
@@ -390,9 +519,9 @@ export interface CreateInventoryInput {
   partName: string;
   brand: string;
   category: MarketplaceCategory;
-  quantity: number;
+  quantity?: number;
   unitPriceInr: number;
-  images: MarketplaceImageInput[];
+  images?: MarketplaceImageInput[];
   validFrom?: string;
   validUntil?: string;
   details?: string;
@@ -401,12 +530,18 @@ export interface CreateInventoryInput {
 export interface MarketplaceItem {
   id: string;
   unitId: string;
-  sellerName: string;
+  sellerName?: string;
   sku: string;
+  normalizedSku?: string;
   partName: string;
   brand: string;
-  category: MarketplaceCategory;
-  quantity: number;
+  category: MarketplaceCategory | string;
+  quantity?: number;
+  estimatedQtyMin?: number;
+  estimatedQtyMax?: number;
+  confidenceScore?: number;
+  lastPurchasedAt?: string;
+  sourceType?: string;
   unitPriceInr: number;
   imageUrls: string[];
   rawSnippet?: string;
@@ -432,15 +567,19 @@ export interface OrderPartRequest {
   sellerUnitId: string;
   sku: string;
   partMrpInr: number;
-  tier: number;
+  tier?: number;
 }
 
 export interface MarketplaceSwap {
   id: string;
-  buyerUnitId: string;
-  sellerUnitId: string;
+  crisisId?: string;
+  pingId?: string;
+  buyerUnitId?: string;
+  sellerUnitId?: string;
+  borrowerUnitId?: string;
+  lenderUnitId?: string;
   sku: string;
-  status: string;
+  status: SwapLifecycleStatus | string;
   partMrpInr: number;
   bountyInr: number;
   escrowInr: number;

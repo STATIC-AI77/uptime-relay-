@@ -7,13 +7,45 @@ export function ConnectionStatusDot() {
   const [status, setStatus] = useState<ConnectionStatus>(() =>
     apiClient.isMock ? "mock" : "connecting",
   );
+  const [tooltip, setTooltip] = useState<string>(
+    apiClient.isMock
+      ? "Mode: Mock fixtures + BroadcastChannel"
+      : `Checking ${apiClient.apiOrigin}/health`,
+  );
 
   useEffect(() => {
-    const handle = apiClient.subscribe(() => {});
-    const timer = window.setInterval(() => setStatus(handle.getStatus()), 1000);
+    let active = true;
+
+    const checkHealth = () => {
+      if (apiClient.isMock) {
+        setStatus("mock");
+        setTooltip("Mode: Mock fixtures + BroadcastChannel");
+        return;
+      }
+      apiClient
+        .getHealth()
+        .then((health) => {
+          if (!active) return;
+          setStatus("connected");
+          const uptimeMin = Math.floor((health.uptime ?? 0) / 60);
+          setTooltip(
+            `Backend online (${health.message}) · uptime ${uptimeMin}m · ${apiClient.apiOrigin}`,
+          );
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          setStatus("offline");
+          setTooltip(
+            `Backend unreachable (${error instanceof Error ? error.message : "offline"})`,
+          );
+        });
+    };
+
+    checkHealth();
+    const timer = window.setInterval(checkHealth, 30_000);
     return () => {
+      active = false;
       window.clearInterval(timer);
-      handle.unsubscribe();
     };
   }, []);
 
@@ -24,13 +56,19 @@ export function ConnectionStatusDot() {
         ? "bg-danger"
         : "bg-warning animate-pulse";
 
+  const label =
+    status === "connected"
+      ? "live"
+      : status === "mock"
+        ? "mock"
+        : status === "offline"
+          ? "offline"
+          : "checking";
+
   return (
-    <span
-      className="chip gap-2"
-      title={`Realtime status: ${status}`}
-    >
+    <span className="chip gap-2" title={tooltip}>
       <span className={`h-1.5 w-1.5 rounded-full ${color}`} />
-      {status}
+      {label}
     </span>
   );
 }

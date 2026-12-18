@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { LoadingSkeleton } from "@/components/loading-skeleton";
 import { StorekeeperResponder } from "@/components/storekeeper-responder";
 import { apiClient } from "@/lib/api";
 
@@ -16,5 +18,9 @@ export default async function StorekeeperPage({
 }) {
   const { unitId } = await params;
   const { unit } = await apiClient.getStorekeeper(unitId);
-  return <StorekeeperResponder unit={unit} />;
+  return (
+    <Suspense fallback={<LoadingSkeleton />}>
+      <StorekeeperResponder unit={unit} />
+    </Suspense>
+  );
 }

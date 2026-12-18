@@ -2,12 +2,25 @@
 
 import { useEffect, useState } from "react";
 
-export function BurnCounter({ startAt }: { startAt: string }) {
-  const [hourlyCost, setHourlyCost] = useState(25000);
+export function BurnCounter({
+  startAt,
+  hourlyCost: controlledCost,
+  onHourlyCostChange,
+}: {
+  startAt: string;
+  hourlyCost?: number;
+  onHourlyCostChange?: (value: number) => void;
+}) {
+  const [internalCost, setInternalCost] = useState(25000);
+  const hourlyCost = controlledCost ?? internalCost;
+  const setHourlyCost = (value: number) => {
+    setInternalCost(value);
+    onHourlyCostChange?.(value);
+  };
   const [elapsedMs, setElapsedMs] = useState(0);
 
   useEffect(() => {
-    const tick = () => setElapsedMs(Date.now() - new Date(startAt).getTime());
+    const tick = () => setElapsedMs(Math.max(0, Date.now() - new Date(startAt).getTime()));
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);

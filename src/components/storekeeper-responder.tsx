@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Unit } from "../../contract/types";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import type { MarketplaceSwap, Unit } from "../../contract/types";
+import { useToast } from "@/components/toast-provider";
 import { apiClient } from "@/lib/api";
+import { patchWorkflowState } from "@/lib/workflow-state";
 
 const DICTIONARY = {
   en: {
@@ -14,7 +18,7 @@ const DICTIONARY = {
     photo: "Capture shelf photo",
     quantity: "Quantity available",
     bounty: "Urgency bounty (15%)",
-    responded: "Response sent to Factory A",
+    responded: "Response recorded on backend",
     idle: "Connected to unit:{id} realtime channel. Keep this screen open during the shift.",
   },
   hi: {
@@ -26,7 +30,7 @@ const DICTIONARY = {
     photo: "शेल्फ़ फ़ोटो लें",
     quantity: "उपलब्ध मात्रा",
     bounty: "तात्कालिक बोनस (15%)",
-    responded: "फैक्ट्री A को जवाब भेजा गया",
+    responded: "जवाब बैकएंड पर दर्ज हुआ",
     idle: "यूनिट:{id} रियलटाइम चैनल से जुड़ा है। शिफ्ट के दौरान यह स्क्रीन खुली रखें।",
   },
   mr: {
@@ -38,7 +42,7 @@ const DICTIONARY = {
     photo: "शेल्फचा फोटो घ्या",
     quantity: "उपलब्ध प्रमाण",
     bounty: "तातडीचे बक्षीस (15%)",
-    responded: "फॅक्ट्री A कडे उत्तर पाठवले",
+    responded: "उत्तर बॅकएंडवर नोंदवले गेले",
     idle: "युनिट:{id} रियलटाइम चॅनेलशी जोडलेले आहे. शिफ्टदरम्यान हा पडदा खुला ठेवा.",
   },
 } as const;
@@ -47,6 +51,7 @@ type Language = keyof typeof DICTIONARY;
 
 interface AlertState {
   id: string;
+  crisisId?: string;
   part: string;
   sku: string;
   bounty: number;
@@ -54,76 +59,157 @@ interface AlertState {
   kind: "ALERT";
 }
 
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Unable to read image"));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function StorekeeperResponder({ unit }: { unit: Unit }) {
+  const { notify } = useToast();
+  const searchParams = useSearchParams();
   const [language, setLanguage] = useState<Language>("en");
-  const [alert, setAlert] = useState<AlertState | null>(null);
+  const [alert, setAlert] = useState<AlertState | null>(() => {
+    const pingId = searchParams.get("pingId");
+    if (!pingId) return null;
+    const sku = searchParams.get("sku") ?? "SKF-6205-2RS";
+    const bounty = Number(searchParams.get("bounty")) || 218;
+    return {
+      id: pingId,
+      crisisId: searchParams.get("crisisId") ?? undefined,
+      part: sku,
+      sku,
+      bounty,
+      startedAt: Date.now(),
+      kind: "ALERT",
+    };
+  });
   const [remaining, setRemaining] = useState(60);
   const [available, setAvailable] = useState(true);
   const [quantity, setQuantity] = useState("4");
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
+  const [photoMime, setPhotoMime] = useState<string>("image/jpeg");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [responded, setResponded] = useState(false);
+  const [createdSwap, setCreatedSwap] = useState<MarketplaceSwap | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const copy = DICTIONARY[language];
 
   useEffect(() => {
     const handle = apiClient.subscribe((event) => {
       if (event.type !== "unit.ping") return;
+      if (
+        event.payload.ping.unitId &&
+        event.payload.ping.unitId !== unit.id &&
+        unit.id !== "unit-north-01"
+      ) {
+        return;
+      }
       setAlert({
-        id: event.id,
-        part: "6205-ZZ bearing",
-        sku: "BRG-6205ZZ",
+        id: event.payload.ping.id || event.id,
+        part: event.payload.ping.note ?? "Breakdown spare request",
+        sku: event.payload.ping.note?.split(" · ")[0] ?? "SKF-6205-2RS",
         bounty: 218,
         startedAt: Date.now(),
         kind: "ALERT",
       });
       setResponded(false);
+      setCreatedSwap(null);
+      setError(null);
       setRemaining(60);
-      setPhoto(null);
-      if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate([120, 60, 120]);
+      setPhotoBase64(null);
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        navigator.vibrate([120, 60, 120]);
+      }
     });
     return () => handle.unsubscribe();
-  }, []);
+  }, [unit.id]);
 
   useEffect(() => {
     if (!alert) return;
     const tick = () => {
       const left = Math.max(0, 60 - Math.floor((Date.now() - alert.startedAt) / 1000));
       setRemaining(left);
-      if (left === 0) setAlert(null);
     };
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, [alert]);
 
-  function respond() {
-    void apiClient
-      .ingestEvent({
+  async function respond() {
+    if (!alert) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      let verificationPhotoUrl: string | undefined;
+      if (photoBase64) {
+        try {
+          const uploaded = await apiClient.uploadShelfPhoto({
+            pingId: alert.id,
+            imageBase64: photoBase64,
+            mimeType: photoMime,
+          });
+          verificationPhotoUrl = uploaded.photoUrl;
+        } catch (uploadErr) {
+          notify(
+            uploadErr instanceof Error
+              ? `Photo upload skipped: ${uploadErr.message}`
+              : "Photo upload unavailable; sending response without URL.",
+            "error",
+          );
+        }
+      }
+
+      const response = await apiClient.respondToPing(alert.id, {
         unitId: unit.id,
-        type: "STATUS_REPORT",
-        payload: {
-          status: available ? "ONLINE" : "DEGRADED",
-          sku: alert?.sku ?? "BRG-6205ZZ",
-          quantity: Number(quantity) || 0,
-          verificationPhoto: Boolean(photo),
-        },
-      })
-      .then(() => {
-        apiClient.publish({
-          v: 1,
-          id: `inventory-${Date.now()}`,
-          type: "inventory.updated",
-          at: new Date().toISOString(),
-          source: "mock",
-          payload: {
-            unitId: unit.id,
-            items: unit.supplies ?? [],
-            updatedAt: new Date().toISOString(),
-          },
-        });
-        setResponded(true);
-        setAlert(null);
+        status: available ? "YES_IN_STOCK" : "UNAVAILABLE",
+        quantity: available ? Number(quantity) || 1 : 0,
+        verificationPhotoUrl,
       });
+
+      if (response.swap) {
+        setCreatedSwap(response.swap);
+        patchWorkflowState({
+          swapId: response.swap.id,
+          swapStatus: response.swap.status,
+          sku: response.swap.sku,
+          lenderUnitId: unit.id,
+          lastPingId: alert.id,
+          crisisId: alert.crisisId,
+        });
+      }
+
+      apiClient.publish({
+        v: 1,
+        id: `inventory-${Date.now()}`,
+        type: "inventory.updated",
+        at: new Date().toISOString(),
+        source: apiClient.isMock ? "mock" : "server",
+        payload: {
+          unitId: unit.id,
+          items: unit.supplies ?? [],
+          updatedAt: new Date().toISOString(),
+        },
+      });
+
+      setResponded(true);
+      setAlert(null);
+      notify(
+        available
+          ? "Confirmed YES_IN_STOCK response"
+          : "Marked UNAVAILABLE for this request",
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to submit response.";
+      setError(msg);
+      notify(msg, "error");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -157,6 +243,10 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
           </span>
         </div>
 
+        {error ? (
+          <p className="soft-card border-danger mt-5 p-3 text-xs text-danger">{error}</p>
+        ) : null}
+
         {alert ? (
           <div className="mt-6 animate-[flash_1s_ease-in-out_2] rounded-[22px] border border-warning/45 bg-gradient-to-b from-warning-soft to-paper-bright p-5 shadow-[inset_0_1px_0_rgba(255,253,248,0.9)]">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -165,7 +255,9 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
                 <h2 className="mt-2 text-2xl font-bold tracking-[-0.03em] text-ink">
                   {alert.part}
                 </h2>
-                <p className="mt-1 text-xs font-medium tracking-[0.06em] text-muted">{alert.sku}</p>
+                <p className="mt-1 text-xs font-medium tracking-[0.06em] text-muted">
+                  {alert.sku} · Ping {alert.id}
+                </p>
               </div>
               <span className="status-pill border-warning text-warning">Live</span>
             </div>
@@ -184,9 +276,13 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
             <div className="soft-card mt-5 flex flex-wrap items-center justify-between gap-3 border-danger/25 bg-danger-soft/70 p-4">
               <div>
                 <span className="label text-danger">{copy.bounty}</span>
-                <p className="mt-1 text-[11px] text-ink-soft">Priority response incentive for this request</p>
+                <p className="mt-1 text-[11px] text-ink-soft">
+                  Priority response incentive for this request
+                </p>
               </div>
-              <span className="text-2xl font-bold tracking-[-0.02em] text-danger">₹{alert.bounty}</span>
+              <span className="text-2xl font-bold tracking-[-0.02em] text-danger">
+                ₹{alert.bounty}
+              </span>
             </div>
 
             <div className="mt-5 grid grid-cols-2 gap-3">
@@ -221,7 +317,8 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
                 min={0}
                 value={quantity}
                 onChange={(event) => setQuantity(event.target.value)}
-                className="control mt-2 w-full px-4 py-3 text-lg font-semibold"
+                disabled={!available}
+                className="control mt-2 w-full px-4 py-3 text-lg font-semibold disabled:opacity-50"
               />
             </label>
 
@@ -231,9 +328,15 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
               accept="image/*"
               capture="environment"
               className="hidden"
-              onChange={(event) => {
+              onChange={async (event) => {
                 const file = event.target.files?.[0];
-                if (file) setPhoto(URL.createObjectURL(file));
+                if (!file) return;
+                try {
+                  setPhotoMime(file.type || "image/jpeg");
+                  setPhotoBase64(await readAsDataUrl(file));
+                } catch (err) {
+                  notify(err instanceof Error ? err.message : "Failed to read photo", "error");
+                }
               }}
             />
             <button
@@ -241,21 +344,26 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
               onClick={() => fileRef.current?.click()}
               className="secondary-button mt-4 w-full px-4 py-3 text-[11px]"
             >
-              {copy.photo}
+              {photoBase64 ? "Retake shelf photo" : copy.photo}
             </button>
-            {photo ? (
+            {photoBase64 ? (
               <div className="mt-3 overflow-hidden rounded-2xl border border-success/40 bg-paper-bright p-1 shadow-sm">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photo} alt="Shelf verification" className="h-28 w-full rounded-xl object-cover" />
+                <img
+                  src={photoBase64}
+                  alt="Shelf verification"
+                  className="h-28 w-full rounded-xl object-cover"
+                />
               </div>
             ) : null}
 
             <button
               type="button"
-              onClick={respond}
-              className="primary-button mt-5 w-full px-4 py-4 text-sm"
+              disabled={submitting}
+              onClick={() => void respond()}
+              className="primary-button mt-5 w-full px-4 py-4 text-sm disabled:opacity-50"
             >
-              {copy.confirm}
+              {submitting ? "Submitting…" : copy.confirm}
             </button>
           </div>
         ) : (
@@ -264,14 +372,24 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
               <span className="absolute inset-0 rounded-full border border-success/20" />
               ◉
             </div>
-            <p className="mt-6 max-w-sm text-sm leading-7 text-ink-soft">{copy.idle.replace("{id}", unit.id)}</p>
+            <p className="mt-6 max-w-sm text-sm leading-7 text-ink-soft">
+              {copy.idle.replace("{id}", unit.id)}
+            </p>
             {responded ? (
-              <p className="soft-card mt-5 w-full border-success/35 bg-success-soft px-4 py-3 text-sm font-medium text-success">
-                {copy.responded}
-              </p>
+              <div className="soft-card mt-5 w-full border-success/35 bg-success-soft px-4 py-4 text-sm font-medium text-success">
+                <p>{copy.responded}</p>
+                {createdSwap ? (
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    <span className="chip">Swap {createdSwap.id} · {createdSwap.status}</span>
+                    <Link href="/crisis" className="secondary-button px-3 py-1.5 text-[10px]">
+                      Open crisis console →
+                    </Link>
+                  </div>
+                ) : null}
+              </div>
             ) : null}
             <p className="mt-8 rounded-full border border-edge bg-paper/70 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-              Trigger a laptop ping from /ingest to test this phone view
+              Broadcast a ping from /crisis or /ingest to trigger this view
             </p>
           </div>
         )}

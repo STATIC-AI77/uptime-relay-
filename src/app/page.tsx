@@ -27,7 +27,10 @@ export default function HomePage() {
           </h1>
           <div className="mt-5 inline-flex flex-wrap items-center gap-2 rounded-full border border-paper-bright/20 bg-paper-bright/10 px-3.5 py-1.5 text-[11px] font-medium tracking-[0.06em] text-paper-bright/90 backdrop-blur-sm">
             <span className="h-1.5 w-1.5 rounded-full bg-lavender" aria-hidden="true" />
-            Data mode: {apiClient.isMock ? "MOCK FIXTURES + BROADCASTCHANNEL" : "REAL REST + WSS"}
+            Data mode:{" "}
+            {apiClient.isMock
+              ? "MOCK FIXTURES + BROADCASTCHANNEL"
+              : `LIVE REST · ${apiClient.apiOrigin}`}
           </div>
         </div>
       </div>

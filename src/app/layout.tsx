@@ -5,6 +5,7 @@ import { AuthButton } from "@/components/auth-button";
 import { ConnectionStatusDot } from "@/components/connection-status";
 import { DemoReset } from "@/components/demo-reset";
 import { NavLinks } from "@/components/nav-links";
+import { OrgProvider } from "@/components/org-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import "./globals.css";
 
@@ -48,7 +49,8 @@ export default function RootLayout({
     >
       <body>
         <ToastProvider>
-          <div className="flex min-h-screen flex-col">
+          <OrgProvider>
+            <div className="flex min-h-screen flex-col">
             <header className="sticky top-0 z-[1000] border-b border-edge bg-paper-bright/88 backdrop-blur-xl">
               <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
                 <Link href="/" className="flex shrink-0 items-center gap-2.5">
@@ -88,6 +90,7 @@ export default function RootLayout({
             </footer>
             <DemoReset />
           </div>
+          </OrgProvider>
         </ToastProvider>
       </body>
     </html>

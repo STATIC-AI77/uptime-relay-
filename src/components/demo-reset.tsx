@@ -6,6 +6,8 @@ import { useToast } from "@/components/toast-provider";
 
 export function DemoReset() {
   const [visible, setVisible] = useState(false);
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState(false);
   const { notify } = useToast();
 
   useEffect(() => {
@@ -19,19 +21,49 @@ export function DemoReset() {
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 z-[1200] rounded-2xl border border-danger/40 bg-paper-bright/95 p-4 shadow-lg backdrop-blur">
-      <p className="label text-danger/70">Hidden demo reset · Alt+R</p>
+    <div className="fixed bottom-4 left-4 z-[1200] w-[min(19rem,calc(100vw-2rem))] rounded-2xl border border-danger/40 bg-paper-bright/95 p-4 shadow-lg backdrop-blur">
+      <div className="flex items-center justify-between gap-2">
+        <p className="label text-danger/80">Admin demo reset · Alt+R</p>
+        <button
+          type="button"
+          onClick={() => setVisible(false)}
+          className="text-xs text-muted hover:text-ink"
+          aria-label="Close demo reset"
+        >
+          ✕
+        </button>
+      </div>
+      {!apiClient.isMock ? (
+        <input
+          type="password"
+          value={secret}
+          onChange={(event) => setSecret(event.target.value)}
+          placeholder="Reset secret (optional if required)"
+          className="control mt-2 w-full px-3 py-1.5 text-xs"
+        />
+      ) : null}
       <button
         type="button"
+        disabled={busy}
         onClick={() => {
+          setBusy(true);
           void apiClient
-            .resetDemo()
-            .then(() => notify("Demo state reset", "info"))
-            .catch(() => notify("Demo reset failed", "error"));
+            .resetDemo(secret.trim() || undefined)
+            .then(() => {
+              notify("Demo state reset", "info");
+              setSecret("");
+            })
+            .catch((error: unknown) =>
+              notify(
+                error instanceof Error ? error.message : "Demo reset failed",
+                "error",
+              ),
+            )
+            .finally(() => setBusy(false));
         }}
-        className="secondary-button mt-2 border-danger/40 px-3 py-2 text-[10px] text-danger"
+        className="secondary-button mt-2 w-full border-danger/40 px-3 py-2 text-[10px] text-danger disabled:opacity-50"
       >
-        Reset demo state
+        {busy ? "Resetting…" : "Reset demo state"}
       </button>
     </div>
   );

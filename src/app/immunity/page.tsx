@@ -40,7 +40,7 @@ export default async function ImmunityPage() {
             ))}
           </div>
         </Panel>
-        <Panel title="Repeat breakdown SKUs">
+        <Panel title="Repeat breakdown SKUs (reference)">
           <div className="space-y-2">
             {REPEAT_BREAKDOWNS.map((item) => (
               <div key={item.sku} className="soft-card p-3">

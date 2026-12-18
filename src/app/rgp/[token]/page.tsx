@@ -14,8 +14,8 @@ export default async function RgpPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const { token: pass, unit } = await apiClient.getRgp(token);
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const { token: pass, unit, isFallback } = await apiClient.getRgp(token);
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://junction-omega.vercel.app";
   const qr = await dataUrlFor(`${baseUrl}/rgp/verify/${pass.token}`);
   const item = pass.authorizedItems[0];
   return (
@@ -23,7 +23,11 @@ export default async function RgpPage({
       <PageHeader
         eyebrow="GST-style digital gate pass"
         title={`RGP ${pass.token}`}
-        description="Returnable Gate Pass authorizing inter-factory transfer of matched stock. Show the QR to MIDC gate security."
+        description={
+          isFallback
+            ? "Demo preview gate pass (issue a live RGP from an Atomic Swap on /crisis for real backend verification)."
+            : "Returnable Gate Pass authorizing inter-factory transfer of matched stock. Show the QR to MIDC gate security."
+        }
       />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Panel title="Gate pass">

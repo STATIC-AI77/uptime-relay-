@@ -1,24 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type {
   MarketplaceCategory,
   MarketplaceImageInput,
   MarketplaceItem,
   MarketplaceSwap,
-  Unit,
 } from "../../contract/types";
+import { useOrg } from "@/components/org-provider";
 import { useToast } from "@/components/toast-provider";
 import { apiClient } from "@/lib/api";
+import { patchWorkflowState } from "@/lib/workflow-state";
 
 const CATEGORIES: MarketplaceCategory[] = [
   "BEARING",
-  "VFD",
-  "PLC",
-  "SEAL",
-  "MOTOR",
-  "ELECTRICAL",
+  "V_BELT",
+  "PROXIMITY_SENSOR",
+  "SOLENOID_VALVE",
+  "VFD_DRIVE",
+  "HYDRAULIC_VALVE",
   "OTHER",
 ];
 
@@ -41,20 +42,22 @@ interface ImageInput extends MarketplaceImageInput {
 function readImages(files: FileList | null): Promise<ImageInput[]> {
   if (!files) return Promise.resolve([]);
   return Promise.all(
-    Array.from(files).slice(0, 5).map(
-      (file) =>
-        new Promise<ImageInput>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () =>
-            resolve({
-              base64: String(reader.result),
-              mimeType: file.type || "image/jpeg",
-              name: file.name,
-            });
-          reader.onerror = () => reject(new Error(`Unable to read ${file.name}`));
-          reader.readAsDataURL(file);
-        }),
-    ),
+    Array.from(files)
+      .slice(0, 5)
+      .map(
+        (file) =>
+          new Promise<ImageInput>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () =>
+              resolve({
+                base64: String(reader.result),
+                mimeType: file.type || "image/jpeg",
+                name: file.name,
+              });
+            reader.onerror = () => reject(new Error(`Unable to read ${file.name}`));
+            reader.readAsDataURL(file);
+          }),
+      ),
   );
 }
 
@@ -62,11 +65,31 @@ function inr(value: number): string {
   return `₹${value.toLocaleString("en-IN")}`;
 }
 
+function formatQty(item: MarketplaceItem): string {
+  if (typeof item.quantity === "number") return `×${item.quantity}`;
+  if (
+    typeof item.estimatedQtyMin === "number" &&
+    typeof item.estimatedQtyMax === "number"
+  ) {
+    return item.estimatedQtyMin === item.estimatedQtyMax
+      ? `~${item.estimatedQtyMin}`
+      : `~${item.estimatedQtyMin}–${item.estimatedQtyMax}`;
+  }
+  return "—";
+}
+
+function formatCategory(cat: string): string {
+  return cat.replace(/_/g, " ");
+}
+
 export function Marketplace() {
   const { notify } = useToast();
+  const { org, unitId, isDemoOrg, ensureCurrentOrg, loading: orgLoading } = useOrg();
   const imageRef = useRef<HTMLInputElement | null>(null);
-  const [org, setOrg] = useState<Unit | null>(null);
   const [items, setItems] = useState<MarketplaceItem[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [images, setImages] = useState<ImageInput[]>([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [modalOpen, setModalOpen] = useState(false);
@@ -74,30 +97,63 @@ export function Marketplace() {
   const [ordering, setOrdering] = useState("");
   const [lastIndexed, setLastIndexed] = useState(0);
   const [order, setOrder] = useState<MarketplaceSwap | null>(null);
+  const ensuredOnceRef = useRef(false);
+
+  const loadInventory = useCallback(
+    async (activeCategory: string, excludeUnit?: string) => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const result = await apiClient.listInventory({
+          category: activeCategory === "ALL" ? undefined : activeCategory,
+          excludeUnitId: excludeUnit,
+        });
+        setItems(result.items);
+      } catch (error) {
+        const msg =
+          error instanceof Error ? error.message : "Unable to load marketplace inventory.";
+        setLoadError(msg);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  // Ensure an org exists once on mount (uses authenticated Supabase user if signed in).
+  useEffect(() => {
+    if (org || ensuredOnceRef.current || orgLoading) return;
+    ensuredOnceRef.current = true;
+    void ensureCurrentOrg();
+  }, [org, orgLoading, ensureCurrentOrg]);
 
   useEffect(() => {
     let active = true;
     apiClient
-      .ensureOrg({
-        userId: "user_123",
-        email: "anujpanchbhai1@gmail.com",
-        orgName: "Factory A — Hingna MIDC",
+      .listInventory({
+        category: categoryFilter === "ALL" ? undefined : categoryFilter,
+        excludeUnitId: org?.id,
       })
       .then((result) => {
         if (!active) return;
-        setOrg(result.org);
-        return apiClient.listInventory({ excludeUnitId: result.org.id });
-      })
-      .then((result) => {
-        if (active && result) setItems(result.items);
+        setItems(result.items);
+        setLoadError(null);
       })
       .catch((error: unknown) => {
-        notify(error instanceof Error ? error.message : "Unable to load marketplace.", "error");
+        if (!active) return;
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load marketplace inventory.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [notify]);
+  }, [categoryFilter, org?.id]);
 
   function field<K extends keyof typeof EMPTY_FORM>(
     key: K,
@@ -107,36 +163,44 @@ export function Marketplace() {
   }
 
   async function submitListing() {
-    if (!org) {
-      notify("Organization is still loading.", "error");
+    let activeOrg = org;
+    if (!activeOrg) {
+      activeOrg = await ensureCurrentOrg();
+    }
+    if (!activeOrg) {
+      notify("Organization could not be resolved. Please retry.", "error");
       return;
     }
     if (!form.sku.trim() || !form.partName.trim()) {
       notify("SKU and part name are required.", "error");
       return;
     }
+    const price = Number(form.unitPriceInr);
+    if (!Number.isFinite(price) || price < 0) {
+      notify("Enter a valid price in INR.", "error");
+      return;
+    }
     setSubmitting(true);
     try {
       const result = await apiClient.createInventory({
-        unitId: org.id,
+        unitId: activeOrg.id,
         sku: form.sku.trim(),
         partName: form.partName.trim(),
         brand: form.brand.trim() || "UNMARKED",
         category: form.category,
         quantity: Number(form.quantity) || 1,
-        unitPriceInr: Number(form.unitPriceInr) || 0,
-        images,
+        unitPriceInr: price,
+        images: images.map(({ base64, mimeType }) => ({ base64, mimeType })),
         validFrom: form.validFrom || undefined,
         validUntil: form.validUntil || undefined,
         details: form.details || undefined,
       });
       setLastIndexed(result.vectorizedCount);
-      const list = await apiClient.listInventory({ excludeUnitId: org.id });
-      setItems(list.items);
       setForm(EMPTY_FORM);
       setImages([]);
       setModalOpen(false);
-      notify(`${form.sku.trim()} listed for MIDC factories`);
+      notify(`${result.item.sku} listed for MIDC factories`);
+      await loadInventory(categoryFilter, activeOrg.id);
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to list part.", "error");
     } finally {
@@ -145,17 +209,30 @@ export function Marketplace() {
   }
 
   async function book(item: MarketplaceItem) {
-    if (!org) return;
+    let buyerOrg = org;
+    if (!buyerOrg) {
+      buyerOrg = await ensureCurrentOrg();
+    }
+    const buyerUnitId = buyerOrg?.id ?? unitId;
     setOrdering(item.id);
     try {
       const result = await apiClient.orderPart({
-        buyerUnitId: org.id,
+        buyerUnitId,
         sellerUnitId: item.unitId,
         sku: item.sku,
         partMrpInr: item.unitPriceInr,
         tier: 1,
       });
       setOrder(result.swap);
+      patchWorkflowState({
+        swapId: result.swap.id,
+        swapStatus: result.swap.status,
+        sku: result.swap.sku,
+        partName: item.partName,
+        lenderUnitId: item.unitId,
+        partMrpInr: result.swap.partMrpInr,
+        bountyInr: result.swap.bountyInr,
+      });
       const at = new Date().toISOString();
       apiClient.publish({
         v: 1,
@@ -189,25 +266,41 @@ export function Marketplace() {
     <div className="space-y-6">
       <div className="soft-card flex flex-wrap items-center justify-between gap-4 p-5">
         <div>
-          <p className="label text-forest">Logged in organization</p>
-          <p className="mt-2 text-base font-semibold tracking-[-0.01em] text-ink">{org?.name ?? "Resolving org…"}</p>
+          <p className="label text-forest">
+            {isDemoOrg ? "Demo organization" : "Authenticated organization"}
+          </p>
+          <p className="mt-2 text-base font-semibold tracking-[-0.01em] text-ink">
+            {org?.name ?? (orgLoading ? "Resolving org…" : "Factory A — Hingna MIDC")}
+          </p>
           <p className="mt-1.5 text-[10px] uppercase tracking-[0.1em] text-muted">
-            Auto-created via POST /api/orgs/ensure · {org?.id ?? "—"}
+            POST /api/orgs/ensure · {org?.id ?? unitId}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="primary-button px-4 py-2.5 text-[11px]"
-        >
-          List a machine part
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void loadInventory(categoryFilter, org?.id)}
+            disabled={loading}
+            className="secondary-button px-3.5 py-2.5 text-[10px]"
+          >
+            {loading ? "Refreshing…" : "Refresh"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="primary-button px-4 py-2.5 text-[11px]"
+          >
+            List a machine part
+          </button>
+        </div>
       </div>
+
       {lastIndexed > 0 ? (
         <p className="rounded-2xl border border-success/25 bg-success-soft px-4 py-3 text-[11px] font-medium text-success">
           Indexed {lastIndexed} part{lastIndexed === 1 ? "" : "s"} for AI semantic search
         </p>
       ) : null}
+
       {order ? (
         <div className="soft-card border-success/30 bg-success-soft/60 p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -221,26 +314,58 @@ export function Marketplace() {
                 <span className="font-semibold text-ink">{inr(order.escrowInr)}</span>
               </p>
             </div>
-            <Link
-              href="/crisis"
-              className="secondary-button px-3 py-2 text-[10px]"
-            >
+            <Link href="/crisis" className="secondary-button px-3 py-2 text-[10px]">
               Track in crisis console →
             </Link>
           </div>
         </div>
       ) : null}
+
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="label">Browse parts listed by other organizations</h3>
+          <h3 className="label">Browse parts listed by MIDC organizations</h3>
           <span className="chip">
-            {items.length} listings
+            {apiClient.isMock ? "Mock" : "Live API"} · {items.length} listings
           </span>
         </div>
+
+        <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
+          {["ALL", ...CATEGORIES].map((category) => (
+            <button
+              key={category}
+              type="button"
+              onClick={() => setCategoryFilter(category)}
+              className={`chip transition ${categoryFilter === category ? "chip-active" : "hover:border-forest-soft"}`}
+            >
+              {formatCategory(category)}
+            </button>
+          ))}
+        </div>
+
+        {loadError ? (
+          <div className="soft-card border-danger mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-xs text-danger">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadInventory(categoryFilter, org?.id)}
+              className="secondary-button border-danger/40 px-3 py-1.5 text-[10px] text-danger"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+
         <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {items.length === 0 ? (
+          {loading ? (
+            Array.from({ length: 3 }).map((_, idx) => (
+              <div
+                key={`skeleton-${idx}`}
+                className="soft-card h-80 animate-pulse bg-paper/70"
+              />
+            ))
+          ) : items.length === 0 ? (
             <div className="empty-state text-xs md:col-span-2 xl:col-span-3">
-              No parts listed by other organizations yet. Click &ldquo;List a machine part&rdquo; to publish stock.
+              No parts found for this filter. Click &ldquo;List a machine part&rdquo; to publish stock.
             </div>
           ) : (
             items.map((item) => (
@@ -261,32 +386,51 @@ export function Marketplace() {
                       />
                     ))
                   ) : (
-                    <div className="col-span-2 flex items-center justify-center bg-paper/80 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-                      No photo attached
+                    <div className="col-span-2 flex flex-col items-center justify-center gap-1 bg-paper/80 px-4 text-center">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                        No photo attached
+                      </span>
+                      {item.sourceType ? (
+                        <span className="chip purple-badge text-[9px]">
+                          {formatCategory(item.sourceType)}
+                        </span>
+                      ) : null}
                     </div>
                   )}
                 </div>
                 <div className="p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="chip purple-badge">
-                      {item.category}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="chip purple-badge">{formatCategory(item.category)}</span>
+                    <span className="rounded-full border border-edge bg-paper-bright px-2.5 py-1 text-[10px] font-semibold text-muted">
+                      {formatQty(item)}
                     </span>
-                    <span className="rounded-full border border-edge bg-paper-bright px-2.5 py-1 text-[10px] font-semibold text-muted">×{item.quantity}</span>
                   </div>
-                  <h4 className="mt-3 text-base font-bold tracking-[-0.02em] text-ink">{item.partName}</h4>
+                  <h4 className="mt-3 text-base font-bold tracking-[-0.02em] text-ink">
+                    {item.partName}
+                  </h4>
                   <p className="mt-1.5 text-[11px] text-ink-soft">
-                    {item.brand} · <span className="font-mono text-[10px] text-muted">{item.sku}</span>
+                    {item.brand} ·{" "}
+                    <span className="font-mono text-[10px] text-muted">{item.sku}</span>
                   </p>
-                  <p className="mt-1 text-[10px] uppercase tracking-[0.08em] text-muted">{item.sellerName}</p>
+                  <p className="mt-1 truncate text-[10px] uppercase tracking-[0.08em] text-muted">
+                    {item.sellerName ?? item.unitId}
+                  </p>
+                  {typeof item.confidenceScore === "number" ? (
+                    <p className="mt-2 inline-flex rounded-full bg-forest-pale px-2.5 py-0.5 text-[10px] font-semibold text-forest-deep">
+                      {Math.round(item.confidenceScore * 100)}% confidence
+                    </p>
+                  ) : null}
                   {item.validUntil ? (
-                    <p className="mt-2 inline-flex rounded-full bg-paper px-2.5 py-1 text-[10px] text-muted">
+                    <p className="ml-1 mt-2 inline-flex rounded-full bg-paper px-2.5 py-0.5 text-[10px] text-muted">
                       Valid until {new Date(item.validUntil).toLocaleDateString()}
                     </p>
                   ) : null}
                   <div className="mt-5 flex items-center justify-between gap-3 border-t border-edge pt-4">
                     <div>
                       <p className="label">Unit price</p>
-                      <span className="mt-1 block text-xl font-bold tracking-[-0.02em] text-ink">{inr(item.unitPriceInr)}</span>
+                      <span className="mt-1 block text-xl font-bold tracking-[-0.02em] text-ink">
+                        {inr(item.unitPriceInr)}
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -303,6 +447,7 @@ export function Marketplace() {
           )}
         </div>
       </div>
+
       {modalOpen ? (
         <div
           className="modal-backdrop fixed inset-0 z-[1100] items-start overflow-y-auto p-4"
@@ -343,7 +488,10 @@ export function Marketplace() {
                 try {
                   setImages(await readImages(event.target.files));
                 } catch (error) {
-                  notify(error instanceof Error ? error.message : "Image upload failed.", "error");
+                  notify(
+                    error instanceof Error ? error.message : "Image upload failed.",
+                    "error",
+                  );
                 }
               }}
             />
@@ -353,7 +501,9 @@ export function Marketplace() {
               className="upload-zone mt-5 min-h-[120px] w-full cursor-pointer px-5 py-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft"
             >
               <span className="mb-2 text-xl text-forest-main">＋</span>
-              {images.length > 0 ? `${images.length} image${images.length === 1 ? "" : "s"} attached · add more` : "Attach part photos"}
+              {images.length > 0
+                ? `${images.length} image${images.length === 1 ? "" : "s"} attached · replace`
+                : "Attach part photos (max 5)"}
             </button>
             {images.length > 0 ? (
               <div className="mt-4 grid grid-cols-5 gap-2">
@@ -391,12 +541,14 @@ export function Marketplace() {
                 <span className="label">Category</span>
                 <select
                   value={form.category}
-                  onChange={(event) => field("category", event.target.value as MarketplaceCategory)}
+                  onChange={(event) =>
+                    field("category", event.target.value as MarketplaceCategory)
+                  }
                   className="control mt-2 w-full px-3 py-2.5 text-xs"
                 >
                   {CATEGORIES.map((category) => (
                     <option key={category} value={category}>
-                      {category}
+                      {formatCategory(category)}
                     </option>
                   ))}
                 </select>

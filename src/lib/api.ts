@@ -9,29 +9,44 @@ import type {
   BroadcastPingResponse,
   ClusterImmunityResponse,
   ClusterRecommendationsResponse,
+  ClusterZone,
   CreateClusterPoolInput,
   CreateInventoryInput,
   CreateInventoryResponse,
+  CreateSwapRequest,
   CrisisListResponse,
   CrisisSearchRequest,
   CrisisSearchResponse,
   CrisisSearchUnit,
   EquivalentSuggestionsResponse,
+  GenerateRgpResponse,
+  HealthResponse,
+  ImmunityRecord,
   ImmunityResponse,
   IngestEventInput,
   IngestResponse,
   InventoryIngestRequest,
   InventoryIngestResponse,
   InventoryListResponse,
+  MarketplaceItem,
   MarketplaceSwap,
   OrgEnsureRequest,
   OrgEnsureResponse,
   OrderPartRequest,
   OrderPartResponse,
   PingCandidatesResponse,
+  PingRespondRequest,
+  PingRespondResponse,
   RgpResponse,
+  RgpVerifyResponse,
   StorekeeperResponse,
   SuggestEquivalentResponse,
+  SwapResponse,
+  TransitionSwapRequest,
+  TrustScore,
+  Unit,
+  UploadShelfPhotoRequest,
+  UploadShelfPhotoResponse,
   VerifyRgpReturnRequest,
   VerifyRgpReturnResponse,
 } from "../../contract/types";
@@ -53,12 +68,24 @@ import {
   mockUnits,
 } from "./mock-data";
 
-export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+/**
+ * Default to live backend unless explicitly switched to mock mode via NEXT_PUBLIC_USE_MOCK=true.
+ */
+export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api";
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:4000/ws";
+function normalizeOrigin(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  return trimmed.endsWith("/api") ? trimmed.slice(0, -4) : trimmed;
+}
+
+export const API_ORIGIN = normalizeOrigin(
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://b-uptimerelay.kintree.space",
+);
+export const API_BASE_URL = `${API_ORIGIN}/api`;
+const WS_URL = process.env.NEXT_PUBLIC_WS_URL?.trim() ?? "";
 const CHANNEL_NAME = "uptime-relay:events";
+const DEFAULT_TIMEOUT_MS = 15_000;
+const AI_TIMEOUT_MS = 45_000;
 
 export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "offline" | "mock";
 
@@ -71,6 +98,20 @@ export interface InventoryListParams {
   unitId?: string;
   category?: string;
   excludeUnitId?: string;
+}
+
+export class RelayApiError extends Error {
+  status: number;
+  code: string;
+  details?: unknown;
+
+  constructor(message: string, status = 0, code = "API_ERROR", details?: unknown) {
+    super(message);
+    this.name = "RelayApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
 }
 
 function nowIso(): string {
@@ -88,18 +129,95 @@ function newId(): string {
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`API ${response.status}: ${response.statusText}`);
+function formatValidationDetails(details: unknown): string {
+  if (!Array.isArray(details) || details.length === 0) return "";
+  const parts = details
+    .slice(0, 3)
+    .map((entry) => {
+      if (!entry || typeof entry !== "object") return "";
+      const row = entry as { path?: unknown; message?: unknown };
+      const field = Array.isArray(row.path) ? row.path.join(".") : "";
+      const msg = typeof row.message === "string" ? row.message : "";
+      return field && msg ? `${field}: ${msg}` : msg;
+    })
+    .filter(Boolean);
+  return parts.length > 0 ? ` (${parts.join("; ")})` : "";
+}
+
+interface RequestOptions {
+  timeoutMs?: number;
+  /** When true, hits root API_ORIGIN instead of API_ORIGIN/api */
+  root?: boolean;
+}
+
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  options?: RequestOptions,
+): Promise<T> {
+  const base = options?.root ? API_ORIGIN : API_BASE_URL;
+  const url = `${base}${path}`;
+  const controller = new AbortController();
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(url, {
+      ...init,
+      signal: init?.signal ?? controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...init?.headers,
+      },
+    });
+
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    const isJson = contentType.includes("application/json");
+    const body = isJson ? await response.json().catch(() => null) : await response.text().catch(() => "");
+
+    if (!response.ok) {
+      const payload = (body && typeof body === "object" ? body : null) as
+        | { error?: unknown; message?: unknown; code?: unknown; details?: unknown }
+        | null;
+      const baseMessage =
+        typeof payload?.error === "string"
+          ? payload.error
+          : typeof payload?.message === "string"
+            ? payload.message
+            : typeof body === "string" && body.trim()
+              ? body.slice(0, 180)
+              : `HTTP ${response.status} ${response.statusText}`;
+      const detailSuffix = formatValidationDetails(payload?.details);
+      throw new RelayApiError(
+        `${baseMessage}${detailSuffix}`,
+        response.status,
+        typeof payload?.code === "string" ? payload.code : `HTTP_${response.status}`,
+        payload?.details,
+      );
+    }
+
+    return body as T;
+  } catch (error) {
+    if (error instanceof RelayApiError) throw error;
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new RelayApiError(
+        `Request timed out after ${Math.round(timeoutMs / 1000)}s`,
+        408,
+        "TIMEOUT",
+      );
+    }
+    throw new RelayApiError(
+      error instanceof Error ? error.message : "Network error reaching UptimeRelay API",
+      0,
+      "NETWORK_ERROR",
+    );
+  } finally {
+    clearTimeout(timer);
   }
-  return (await response.json()) as T;
 }
 
 function makeEvent(
@@ -115,6 +233,163 @@ function makeEvent(
     source,
     payload,
   } as UptimeEvent;
+}
+
+function normalizeImageUrls(item: Partial<MarketplaceItem>): string[] {
+  if (Array.isArray(item.imageUrls)) {
+    return item.imageUrls.filter((u): u is string => typeof u === "string" && u.length > 0);
+  }
+  if (typeof item.rawSnippet === "string" && item.rawSnippet.trim().startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(item.rawSnippet);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (u): u is string =>
+            typeof u === "string" && (u.startsWith("http") || u.startsWith("data:image/")),
+        );
+      }
+    } catch {
+      // Ignore non-JSON raw snippets from handwritten registers.
+    }
+  }
+  return [];
+}
+
+function normalizeInventoryItem(raw: Partial<MarketplaceItem>): MarketplaceItem {
+  return {
+    id: raw.id ?? `inv-${newId()}`,
+    unitId: raw.unitId ?? "unknown-unit",
+    sellerName: raw.sellerName,
+    sku: raw.sku ?? "UNSPECIFIED",
+    normalizedSku: raw.normalizedSku,
+    partName: raw.partName ?? raw.sku ?? "Unnamed part",
+    brand: raw.brand ?? "UNMARKED",
+    category: raw.category ?? "OTHER",
+    quantity: typeof raw.quantity === "number" ? raw.quantity : undefined,
+    estimatedQtyMin: typeof raw.estimatedQtyMin === "number" ? raw.estimatedQtyMin : undefined,
+    estimatedQtyMax: typeof raw.estimatedQtyMax === "number" ? raw.estimatedQtyMax : undefined,
+    confidenceScore: typeof raw.confidenceScore === "number" ? raw.confidenceScore : undefined,
+    lastPurchasedAt: raw.lastPurchasedAt,
+    sourceType: raw.sourceType,
+    unitPriceInr: typeof raw.unitPriceInr === "number" ? raw.unitPriceInr : 0,
+    imageUrls: normalizeImageUrls(raw),
+    rawSnippet: raw.rawSnippet,
+    validFrom: raw.validFrom,
+    validUntil: raw.validUntil,
+    details: raw.details,
+    createdAt: raw.createdAt ?? nowIso(),
+  };
+}
+
+function leaderboardToUnits(leaderboard: TrustScore[]): Unit[] {
+  const baseCoords = [
+    { lat: 21.112, lng: 78.981 },
+    { lat: 21.119, lng: 78.994 },
+    { lat: 21.098, lng: 79.112 },
+    { lat: 20.942, lng: 78.965 },
+    { lat: 21.121, lng: 79.083 },
+    { lat: 21.106, lng: 78.972 },
+    { lat: 21.116, lng: 78.989 },
+    { lat: 21.072, lng: 79.051 },
+    { lat: 21.125, lng: 79.012 },
+    { lat: 21.109, lng: 78.997 },
+  ];
+  return leaderboard
+    .filter((entry) => Boolean(entry.unitId || entry.factory))
+    .map((entry, idx) => ({
+      id: entry.unitId ?? `unit-${idx}`,
+      name: entry.unitName ?? entry.factory ?? `Unit ${idx + 1}`,
+      status: "ONLINE" as const,
+      lastPingAt: null,
+      type: entry.type,
+      trustScore: entry.trustScore ?? entry.score,
+      location: baseCoords[idx % baseCoords.length],
+    }));
+}
+
+function leaderboardToImmunity(leaderboard: TrustScore[]): ImmunityRecord[] {
+  return leaderboard.map((entry, idx) => {
+    const score = entry.trustScore ?? entry.score ?? 0;
+    const tier: ImmunityRecord["tier"] =
+      score >= 90 ? "GOLD" : score >= 75 ? "SILVER" : score >= 50 ? "BRONZE" : "NONE";
+    return {
+      unitId: entry.unitId ?? `unit-${idx}`,
+      unitName: entry.unitName ?? entry.factory ?? `Unit ${idx + 1}`,
+      immunityScore: score,
+      tier,
+      lastEvaluatedAt: nowIso(),
+      reasons: [
+        entry.type ? `Unit type: ${entry.type.replace(/_/g, " ")}` : "Registered MIDC unit",
+        typeof entry.swapsCompleted === "number"
+          ? `${entry.swapsCompleted} completed swaps`
+          : typeof entry.fulfilled === "number"
+            ? `${entry.fulfilled} fulfilled`
+            : "Live trust score",
+      ],
+    };
+  });
+}
+
+function normalizeOrgResponse(raw: unknown): OrgEnsureResponse {
+  if (raw && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    if (obj.org && typeof obj.org === "object") {
+      const orgRaw = obj.org as Record<string, unknown>;
+      return {
+        org: {
+          id: String(orgRaw.id ?? orgRaw.unitId ?? "org-unknown"),
+          name: String(orgRaw.name ?? orgRaw.orgName ?? "Unnamed Organization"),
+          status: (orgRaw.status as Unit["status"]) ?? "ONLINE",
+          lastPingAt: (orgRaw.lastPingAt as string | null) ?? null,
+          type: typeof orgRaw.type === "string" ? orgRaw.type : undefined,
+          zone: typeof orgRaw.zone === "string" ? orgRaw.zone : undefined,
+          trustScore: typeof orgRaw.trustScore === "number" ? orgRaw.trustScore : undefined,
+        },
+        created: Boolean(obj.created),
+      };
+    }
+    if (obj.unit && typeof obj.unit === "object") {
+      const unitRaw = obj.unit as Record<string, unknown>;
+      return {
+        org: {
+          id: String(unitRaw.id ?? unitRaw.unitId ?? "org-unknown"),
+          name: String(unitRaw.name ?? "Unnamed Organization"),
+          status: (unitRaw.status as Unit["status"]) ?? "ONLINE",
+          lastPingAt: (unitRaw.lastPingAt as string | null) ?? null,
+          type: typeof unitRaw.type === "string" ? unitRaw.type : undefined,
+          zone: typeof unitRaw.zone === "string" ? unitRaw.zone : undefined,
+          trustScore: typeof unitRaw.trustScore === "number" ? unitRaw.trustScore : undefined,
+        },
+        created: Boolean(obj.created),
+      };
+    }
+  }
+  throw new RelayApiError("Unexpected response from /api/orgs/ensure", 500, "INVALID_RESPONSE");
+}
+
+function subscribeBroadcastChannel(handler: EventHandler, status: ConnectionStatus): SubscribeHandle {
+  if (typeof window === "undefined" || !("BroadcastChannel" in window)) {
+    return { unsubscribe: () => {}, getStatus: () => status };
+  }
+  const channel = new BroadcastChannel(CHANNEL_NAME);
+  const listener = (message: MessageEvent<unknown>) => {
+    if (isUptimeEvent(message.data)) handler(message.data);
+  };
+  channel.addEventListener("message", listener);
+  return {
+    unsubscribe: () => {
+      channel.removeEventListener("message", listener);
+      channel.close();
+    },
+    getStatus: () => status,
+  };
+}
+
+function publishBroadcastChannel(event: UptimeEvent): void {
+  if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
+  const channel = new BroadcastChannel(CHANNEL_NAME);
+  channel.postMessage(event);
+  channel.close();
 }
 
 const SEARCH_UNITS: Record<string, CrisisSearchUnit> = {
@@ -163,17 +438,27 @@ function mockSearchUnit(unitId: string, fallbackName: string): CrisisSearchUnit 
 
 export interface RelayClient {
   isMock: boolean;
+  apiOrigin: string;
+  getHealth(): Promise<HealthResponse>;
   getCrises(): Promise<CrisisListResponse>;
   getStorekeeper(unitId: string): Promise<StorekeeperResponse>;
   ingestEvent(input: IngestEventInput): Promise<IngestResponse>;
   getRgp(token: string): Promise<RgpResponse>;
+  verifyRgp(token: string): Promise<RgpVerifyResponse>;
   getImmunity(): Promise<ImmunityResponse>;
-  getClusterImmunity(zone?: string): Promise<ClusterImmunityResponse>;
-  getClusterRecommendations(zone?: string): Promise<ClusterRecommendationsResponse>;
-  createClusterPool(input: CreateClusterPoolInput): Promise<{ pool: ClusterImmunityResponse["pools"][number] }>;
+  getClusterImmunity(zone?: ClusterZone | string): Promise<ClusterImmunityResponse>;
+  getClusterRecommendations(zone?: ClusterZone | string): Promise<ClusterRecommendationsResponse>;
+  createClusterPool(
+    input: CreateClusterPoolInput,
+  ): Promise<{ pool: ClusterImmunityResponse["pools"][number] }>;
   searchCrisis(input: CrisisSearchRequest): Promise<CrisisSearchResponse>;
   getPingCandidates(crisisId: string, unitIds?: string[]): Promise<PingCandidatesResponse>;
   broadcastPing(crisisId: string, input: BroadcastPingRequest): Promise<BroadcastPingResponse>;
+  respondToPing(pingId: string, input: PingRespondRequest): Promise<PingRespondResponse>;
+  uploadShelfPhoto(input: UploadShelfPhotoRequest): Promise<UploadShelfPhotoResponse>;
+  createSwap(input: CreateSwapRequest): Promise<SwapResponse>;
+  transitionSwap(swapId: string, input: TransitionSwapRequest): Promise<SwapResponse>;
+  generateRgp(swapId: string): Promise<GenerateRgpResponse>;
   suggestEquivalent(swapId: string): Promise<SuggestEquivalentResponse>;
   listEquivalentSuggestions(): Promise<EquivalentSuggestionsResponse>;
   approveEquivalentSuggestion(id: string): Promise<ApproveEquivalentResponse>;
@@ -186,13 +471,18 @@ export interface RelayClient {
     token: string,
     input: VerifyRgpReturnRequest,
   ): Promise<VerifyRgpReturnResponse>;
-  resetDemo(): Promise<{ ok: boolean; resetAt: string }>;
+  resetDemo(secret?: string): Promise<{ ok: boolean; resetAt?: string; message?: string }>;
   subscribe(handler: EventHandler): SubscribeHandle;
   publish(event: UptimeEvent): void;
 }
 
 const mockClient: RelayClient = {
   isMock: true,
+  apiOrigin: "mock://local",
+
+  async getHealth() {
+    return { uptime: 0, message: "Mock", date: nowIso() };
+  },
 
   async getCrises() {
     return clone({
@@ -204,13 +494,12 @@ const mockClient: RelayClient = {
 
   async getStorekeeper(unitId) {
     const unit = mockUnits.find((item) => item.id === unitId);
-    if (!unit) throw new Error(`Unknown unit: ${unitId}`);
+    if (!unit) throw new RelayApiError(`Unknown unit: ${unitId}`, 404, "NOT_FOUND");
     return clone({
       unit,
       recentPings: mockPings[unitId] ?? [],
       activeCrises: mockCrises.filter(
-        (crisis) =>
-          crisis.status === "ACTIVE" && crisis.affectedUnitIds.includes(unitId),
+        (crisis) => crisis.status === "ACTIVE" && crisis.affectedUnitIds.includes(unitId),
       ),
     });
   },
@@ -249,9 +538,25 @@ const mockClient: RelayClient = {
 
   async getRgp(token) {
     const match = mockRgpTokens.find((item) => item.token === token);
-    if (!match) throw new Error(`Unknown or invalid token: ${token}`);
+    if (!match) throw new RelayApiError(`Unknown or invalid token: ${token}`, 404, "NOT_FOUND");
     const unit = mockUnits.find((item) => item.id === match.unitId) ?? null;
     return clone({ token: match, unit });
+  },
+
+  async verifyRgp(token) {
+    const match = mockRgpTokens.find((item) => item.token === token);
+    if (!match) {
+      return { verified: false, message: "Invalid or unknown RGP token" };
+    }
+    return clone({
+      verified: true,
+      gatePass: {
+        ...match,
+        sku: match.authorizedItems[0]?.sku,
+        partName: match.authorizedItems[0]?.name,
+        quantity: match.authorizedItems[0]?.quantity,
+      },
+    });
   },
 
   async getImmunity() {
@@ -288,7 +593,7 @@ const mockClient: RelayClient = {
       perUnitContributionInr: input.perUnitContributionInr,
       anchorDealerUnitId: input.anchorDealerUnitId,
       anchorDealerName: input.anchorDealerName,
-      estimatedDispatchMinutes: input.estimatedDispatchMinutes,
+      estimatedDispatchMinutes: input.estimatedDispatchMinutes ?? 20,
       isActive: true,
     };
     mockClusterPools.push(pool);
@@ -388,7 +693,7 @@ const mockClient: RelayClient = {
         const onlineBoost = unit.status === "ONLINE" ? 0.08 : unit.status === "DEGRADED" ? 0.02 : 0;
         const acceptanceScore = Math.min(
           0.97,
-          trustScore / 100 * 0.74 + confirmations * 0.045 + onlineBoost,
+          (trustScore / 100) * 0.74 + confirmations * 0.045 + onlineBoost,
         );
         return {
           unitId: unit.id,
@@ -432,11 +737,11 @@ const mockClient: RelayClient = {
           "unit.ping",
           {
             ping: {
-              id: `ping-${newId()}`,
+              id: pings[rankedTargets.indexOf(target)]?.id ?? `ping-${newId()}`,
               unitId: unit.id,
               at: createdAt,
               source: "SYSTEM",
-              note: `${input.partName} · ₹${input.bountyInr} bounty · rank #${rankedTargets.indexOf(target) + 1}`,
+              note: `${input.partName ?? input.sku} · ₹${input.bountyInr} bounty`,
             },
             unit: {
               id: unit.id,
@@ -450,6 +755,94 @@ const mockClient: RelayClient = {
       );
     }
     return clone({ crisisId, pings, rankedTargets, expiresInSeconds: 60 });
+  },
+
+  async respondToPing(pingId, input) {
+    const now = nowIso();
+    const swap: MarketplaceSwap | null =
+      input.status === "YES_IN_STOCK"
+        ? {
+            id: `swp_${newId()}`,
+            pingId,
+            borrowerUnitId: "unit-north-01",
+            lenderUnitId: input.unitId,
+            sku: "BRG-6205ZZ",
+            status: "CONFIRMED",
+            partMrpInr: 1450,
+            bountyInr: 218,
+            escrowInr: 1668,
+            tier: 1,
+            createdAt: now,
+          }
+        : null;
+    return clone({
+      ping: {
+        id: pingId,
+        crisisId: "crisis-flood-01",
+        targetUnitId: input.unitId,
+        sku: "BRG-6205ZZ",
+        tier: 1,
+        bountyInr: 218,
+        status: input.status,
+        verificationPhotoUrl: input.verificationPhotoUrl ?? null,
+        respondedAt: now,
+        expiresAt: now,
+        createdAt: now,
+      },
+      swap,
+    });
+  },
+
+  async uploadShelfPhoto(input) {
+    return { photoUrl: input.imageBase64, pingId: input.pingId };
+  },
+
+  async createSwap(input) {
+    const bountyInr = input.bountyInr ?? Math.round(input.partMrpInr * 0.15);
+    return clone({
+      swap: {
+        id: `swp_${newId()}`,
+        crisisId: input.crisisId,
+        pingId: input.pingId,
+        borrowerUnitId: input.borrowerUnitId,
+        lenderUnitId: input.lenderUnitId,
+        sku: input.sku,
+        status: "OPEN",
+        partMrpInr: input.partMrpInr,
+        bountyInr,
+        escrowInr: input.partMrpInr + bountyInr,
+        tier: input.tier,
+        createdAt: nowIso(),
+      },
+    });
+  },
+
+  async transitionSwap(swapId, input) {
+    return clone({
+      swap: {
+        id: swapId,
+        sku: "BRG-6205ZZ",
+        status: input.nextStatus,
+        partMrpInr: 1450,
+        bountyInr: 218,
+        escrowInr: 1668,
+        tier: 1,
+        createdAt: nowIso(),
+      },
+    });
+  },
+
+  async generateRgp(swapId) {
+    const token = `RGP-MOCK-${swapId.slice(-4).toUpperCase()}`;
+    return clone({
+      gatePass: {
+        token,
+        swapId,
+        status: "ACTIVE",
+        issuedAt: nowIso(),
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    });
   },
 
   async suggestEquivalent(swapId) {
@@ -477,7 +870,7 @@ const mockClient: RelayClient = {
 
   async approveEquivalentSuggestion(id) {
     const suggestion = mockEquivalentSuggestions.find((item) => item.id === id);
-    if (!suggestion) throw new Error(`Unknown suggestion: ${id}`);
+    if (!suggestion) throw new RelayApiError(`Unknown suggestion: ${id}`, 404, "NOT_FOUND");
     suggestion.status = "APPROVED";
     return clone({
       suggestion,
@@ -505,9 +898,11 @@ const mockClient: RelayClient = {
       brand: "UNMARKED",
       category: "OTHER" as const,
       quantity: item.quantity,
+      confidenceScore: item.confidence,
+      sourceType: input.sourceType,
       unitPriceInr: 0,
       imageUrls: [],
-      rawSnippet: JSON.stringify([input.fileName ?? "uploaded-artifact"]),
+      rawSnippet: item.source,
       details: item.source,
       createdAt: nowIso(),
     }));
@@ -542,7 +937,7 @@ const mockClient: RelayClient = {
   },
 
   async createInventory(input) {
-    const imageUrls = input.images.map((image) => image.base64);
+    const imageUrls = (input.images ?? []).map((image) => image.base64);
     const item = {
       id: `mkt-${newId()}`,
       unitId: input.unitId,
@@ -551,7 +946,7 @@ const mockClient: RelayClient = {
       partName: input.partName,
       brand: input.brand,
       category: input.category,
-      quantity: input.quantity,
+      quantity: input.quantity ?? 1,
       unitPriceInr: input.unitPriceInr,
       imageUrls,
       rawSnippet: JSON.stringify(imageUrls),
@@ -575,7 +970,7 @@ const mockClient: RelayClient = {
       partMrpInr: input.partMrpInr,
       bountyInr,
       escrowInr: input.partMrpInr + bountyInr,
-      tier: input.tier,
+      tier: input.tier ?? 1,
       createdAt: nowIso(),
     };
     return clone({ swap });
@@ -590,7 +985,8 @@ const mockClient: RelayClient = {
       quantityMatched: true,
       conditionOk: true,
       discrepancies: [],
-      reasoning: input.notes || `Sealed ${pass.authorizedItems[0]?.sku ?? "part"} box matches RGP quantity.`,
+      reasoning:
+        input.notes || `Sealed ${pass.authorizedItems[0]?.sku ?? "part"} box matches RGP quantity.`,
       gatePass: pass,
       swap: {
         id: "SWAP-4471",
@@ -600,34 +996,12 @@ const mockClient: RelayClient = {
   },
 
   async resetDemo() {
-    window.location.reload();
-    return { ok: true, resetAt: nowIso() };
+    if (typeof window !== "undefined") window.location.reload();
+    return { ok: true, resetAt: nowIso(), message: "Mock state reloaded" };
   },
 
-  subscribe(handler) {
-    if (typeof window === "undefined" || !("BroadcastChannel" in window)) {
-      return { unsubscribe: () => {}, getStatus: () => "mock" as const };
-    }
-    const channel = new BroadcastChannel(CHANNEL_NAME);
-    const listener = (message: MessageEvent<unknown>) => {
-      if (isUptimeEvent(message.data)) handler(message.data);
-    };
-    channel.addEventListener("message", listener);
-    return {
-      unsubscribe: () => {
-        channel.removeEventListener("message", listener);
-        channel.close();
-      },
-      getStatus: () => "mock" as const,
-    };
-  },
-
-  publish(event) {
-    if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
-    const channel = new BroadcastChannel(CHANNEL_NAME);
-    channel.postMessage(event);
-    channel.close();
-  },
+  subscribe: (handler) => subscribeBroadcastChannel(handler, "mock"),
+  publish: publishBroadcastChannel,
 };
 
 function withQuery(params: Record<string, string | undefined>): string {
@@ -641,91 +1015,344 @@ function withQuery(params: Record<string, string | undefined>): string {
 
 const realClient: RelayClient = {
   isMock: false,
+  apiOrigin: API_ORIGIN,
 
-  getCrises: () => request<CrisisListResponse>("/crises"),
-  getStorekeeper: (unitId) =>
-    request<StorekeeperResponse>(`/storekeeper/${encodeURIComponent(unitId)}`),
-  ingestEvent: (input) =>
-    request<IngestResponse>("/ingest", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }),
-  getRgp: (token) => request<RgpResponse>(`/rgp/${encodeURIComponent(token)}`),
-  getImmunity: () => request<ImmunityResponse>("/immunity"),
+  getHealth: () => request<HealthResponse>("/health", undefined, { root: true, timeoutMs: 8_000 }),
+
+  // Backend does not expose GET /api/crises; derive live unit directory from /api/cluster/immunity.
+  async getCrises() {
+    try {
+      const cluster = await realClient.getClusterImmunity("HINGNA_MIDC");
+      const units = leaderboardToUnits(cluster.leaderboard ?? []);
+      return {
+        crises: clone(mockCrises).slice(0, 1),
+        units: units.length > 0 ? units : clone(mockUnits),
+        generatedAt: nowIso(),
+        isFallback: true,
+      };
+    } catch {
+      return {
+        crises: clone(mockCrises),
+        units: clone(mockUnits),
+        generatedAt: nowIso(),
+        isFallback: true,
+      };
+    }
+  },
+
+  // Backend does not expose GET /api/storekeeper/:unitId; resolve unit name/trust from leaderboard.
+  async getStorekeeper(unitId) {
+    try {
+      const cluster = await realClient.getClusterImmunity("HINGNA_MIDC");
+      const match = (cluster.leaderboard ?? []).find((entry) => entry.unitId === unitId);
+      if (match) {
+        return {
+          unit: {
+            id: match.unitId ?? unitId,
+            name: match.unitName ?? unitId,
+            status: "ONLINE",
+            lastPingAt: null,
+            type: match.type,
+            trustScore: match.trustScore,
+          },
+          recentPings: [],
+          activeCrises: [],
+          isFallback: true,
+        };
+      }
+    } catch {
+      // Fall through to minimal unit stub so route still renders.
+    }
+    const fallback = mockUnits.find((item) => item.id === unitId);
+    return {
+      unit: fallback
+        ? clone(fallback)
+        : {
+            id: unitId,
+            name: unitId.replace(/[_-]+/g, " "),
+            status: "UNKNOWN",
+            lastPingAt: null,
+          },
+      recentPings: [],
+      activeCrises: [],
+      isFallback: true,
+    };
+  },
+
+  // Legacy phase-1 simulator endpoint not exposed on production backend; broadcast locally.
+  async ingestEvent(input) {
+    const eventId = `local-${newId()}`;
+    const at = input.observedAt ?? nowIso();
+    if (input.type === "PING") {
+      publishBroadcastChannel(
+        makeEvent(
+          "unit.ping",
+          {
+            ping: {
+              id: eventId,
+              unitId: input.unitId,
+              at,
+              source: "AGENT",
+              note: typeof input.payload.note === "string" ? input.payload.note : undefined,
+            },
+            unit: {
+              id: input.unitId,
+              name: input.unitId,
+              status: "ONLINE",
+              lastPingAt: at,
+            },
+          },
+          "mock",
+        ),
+      );
+    }
+    return { accepted: true, eventId, receivedAt: at };
+  },
+
+  // Backend exposes GET /api/rgp/verify/:token instead of GET /api/rgp/:token.
+  async getRgp(token) {
+    try {
+      const verify = await realClient.verifyRgp(token);
+      if (verify.verified && verify.gatePass) {
+        const gp = verify.gatePass;
+        return {
+          token: {
+            token: gp.token ?? token,
+            unitId: gp.lenderUnitId ?? gp.unitId ?? "unit",
+            crisisId: gp.crisisId,
+            recipientName: gp.recipientName ?? gp.borrowerUnitId ?? "Authorized Receiver",
+            authorizedItems: gp.authorizedItems ?? [
+              {
+                sku: gp.sku ?? "—",
+                name: gp.partName ?? gp.sku ?? "Authorized spare",
+                quantity: gp.quantity ?? 1,
+                unit: "pcs",
+              },
+            ],
+            issuedAt: gp.issuedAt ?? nowIso(),
+            expiresAt: gp.expiresAt ?? new Date(Date.now() + 86_400_000).toISOString(),
+            status: gp.status ?? "ACTIVE",
+          },
+          unit: gp.lenderUnitId
+            ? {
+                id: gp.lenderUnitId,
+                name: gp.lenderUnitId,
+                status: "ONLINE",
+                lastPingAt: null,
+              }
+            : null,
+          isFallback: false,
+        };
+      }
+    } catch {
+      // Fall through to demo preview only for the well-known demo token.
+    }
+    const demo = mockRgpTokens.find((item) => item.token === token);
+    if (demo) {
+      return {
+        token: clone(demo),
+        unit: mockUnits.find((item) => item.id === demo.unitId) ?? null,
+        isFallback: true,
+      };
+    }
+    throw new RelayApiError(`RGP token not found: ${token}`, 404, "NOT_FOUND");
+  },
+
+  async verifyRgp(token) {
+    try {
+      return await request<RgpVerifyResponse>(`/rgp/verify/${encodeURIComponent(token)}`);
+    } catch (error) {
+      if (error instanceof RelayApiError && error.status === 404) {
+        return { verified: false, message: error.message || "Invalid or unknown RGP token" };
+      }
+      throw error;
+    }
+  },
+
+  // Derive immunity records from live /api/cluster/immunity leaderboard (no GET /api/immunity).
+  async getImmunity() {
+    try {
+      const cluster = await realClient.getClusterImmunity("HINGNA_MIDC");
+      const records = leaderboardToImmunity(cluster.leaderboard ?? []);
+      if (records.length > 0) {
+        return { records, generatedAt: nowIso(), isFallback: false };
+      }
+    } catch {
+      // Fallback below keeps build & offline views resilient.
+    }
+    return {
+      records: clone(mockImmunityRecords),
+      generatedAt: nowIso(),
+      isFallback: true,
+    };
+  },
+
   getClusterImmunity: (zone = "HINGNA_MIDC") =>
     request<ClusterImmunityResponse>(`/cluster/immunity${withQuery({ zone })}`),
+
   getClusterRecommendations: (zone = "HINGNA_MIDC") =>
     request<ClusterRecommendationsResponse>(`/cluster/recommendations${withQuery({ zone })}`),
+
   createClusterPool: (input) =>
     request<{ pool: ClusterImmunityResponse["pools"][number] }>("/cluster/pools", {
       method: "POST",
       body: JSON.stringify(input),
     }),
+
   searchCrisis: (input) =>
-    request<CrisisSearchResponse>("/crisis/search", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }),
+    request<CrisisSearchResponse>(
+      "/crisis/search",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+      { timeoutMs: input.imageBase64 ? AI_TIMEOUT_MS : DEFAULT_TIMEOUT_MS },
+    ),
+
   getPingCandidates: (crisisId, unitIds) =>
     request<PingCandidatesResponse>(
       `/crisis/${encodeURIComponent(crisisId)}/ping-candidates${withQuery({ unitIds: unitIds?.join(",") })}`,
     ),
+
   broadcastPing: (crisisId, input) =>
     request<BroadcastPingResponse>(`/crisis/${encodeURIComponent(crisisId)}/ping`, {
       method: "POST",
       body: JSON.stringify(input),
     }),
+
+  respondToPing: (pingId, input) =>
+    request<PingRespondResponse>(`/pings/${encodeURIComponent(pingId)}/respond`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  uploadShelfPhoto: (input) =>
+    request<UploadShelfPhotoResponse>(
+      "/uploads/shelf-photo",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+      { timeoutMs: AI_TIMEOUT_MS },
+    ),
+
+  createSwap: (input) =>
+    request<SwapResponse>("/swaps", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  transitionSwap: (swapId, input) =>
+    request<SwapResponse>(`/swaps/${encodeURIComponent(swapId)}/transition`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  generateRgp: (swapId) =>
+    request<GenerateRgpResponse>(`/swaps/${encodeURIComponent(swapId)}/rgp`, {
+      method: "POST",
+      body: "{}",
+    }),
+
   suggestEquivalent: (swapId) =>
     request<SuggestEquivalentResponse>(
       `/swaps/${encodeURIComponent(swapId)}/suggest-equivalent`,
       { method: "POST", body: "{}" },
+      { timeoutMs: AI_TIMEOUT_MS },
     ),
+
   listEquivalentSuggestions: () =>
     request<EquivalentSuggestionsResponse>("/equivalents/suggestions"),
+
   approveEquivalentSuggestion: (id) =>
     request<ApproveEquivalentResponse>(
       `/equivalents/suggestions/${encodeURIComponent(id)}/approve`,
       { method: "POST", body: "{}" },
     ),
-  ingestInventory: (input) =>
-    request<InventoryIngestResponse>("/inventory/ingest", {
+
+  async ingestInventory(input) {
+    const res = await request<InventoryIngestResponse>(
+      "/inventory/ingest",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+      { timeoutMs: AI_TIMEOUT_MS },
+    );
+    return {
+      ...res,
+      items: Array.isArray(res.items) ? res.items.map(normalizeInventoryItem) : [],
+    };
+  },
+
+  async ensureOrg(input) {
+    const res = await request<unknown>("/orgs/ensure", {
       method: "POST",
       body: JSON.stringify(input),
-    }),
-  ensureOrg: (input) =>
-    request<OrgEnsureResponse>("/orgs/ensure", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }),
-  listInventory: (params = {}) =>
-    request<InventoryListResponse>(
+    });
+    return normalizeOrgResponse(res);
+  },
+
+  async listInventory(params = {}) {
+    const res = await request<{ count?: number; items?: Partial<MarketplaceItem>[] }>(
       `/inventory${withQuery({
         unitId: params.unitId,
         category: params.category,
         excludeUnitId: params.excludeUnitId,
       })}`,
-    ),
-  createInventory: (input) =>
-    request<CreateInventoryResponse>("/inventory", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }),
+    );
+    const items = Array.isArray(res.items) ? res.items.map(normalizeInventoryItem) : [];
+    return { count: res.count ?? items.length, items };
+  },
+
+  async createInventory(input) {
+    const res = await request<{
+      item: Partial<MarketplaceItem>;
+      imageUrls?: string[];
+      vectorizedCount?: number;
+    }>(
+      "/inventory",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+      { timeoutMs: AI_TIMEOUT_MS },
+    );
+    const normalized = normalizeInventoryItem(res.item ?? {});
+    return {
+      item: normalized,
+      imageUrls: res.imageUrls ?? normalized.imageUrls,
+      vectorizedCount: res.vectorizedCount ?? 0,
+    };
+  },
+
   orderPart: (input) =>
     request<OrderPartResponse>("/orders", {
       method: "POST",
       body: JSON.stringify(input),
     }),
+
   verifyRgpReturn: (token, input) =>
     request<VerifyRgpReturnResponse>(
       `/rgp/verify-return/${encodeURIComponent(token)}`,
       { method: "POST", body: JSON.stringify(input) },
+      { timeoutMs: AI_TIMEOUT_MS },
     ),
-  resetDemo: () =>
-    request<{ ok: boolean; resetAt: string }>("/demo/reset", { method: "POST" }),
+
+  resetDemo: (secret) =>
+    request<{ ok: boolean; resetAt?: string; message?: string }>("/demo/reset", {
+      method: "POST",
+      headers: secret ? { "x-demo-reset-secret": secret } : undefined,
+      body: JSON.stringify(secret ? { secret } : {}),
+    }),
 
   subscribe(handler) {
     if (typeof window === "undefined") {
       return { unsubscribe: () => {}, getStatus: () => "offline" as const };
+    }
+    // Live backend currently has no /ws or /socket.io endpoint; only connect WS if explicitly set.
+    if (!WS_URL) {
+      return subscribeBroadcastChannel(handler, "connected");
     }
     let socket: WebSocket | null = null;
     let retryTimer = 0;
@@ -750,8 +1377,9 @@ const realClient: RelayClient = {
       });
       socket.addEventListener("message", listener);
       socket.addEventListener("close", () => {
+        if (disposed) return;
         status = "reconnecting";
-        retryTimer = window.setTimeout(connect, 1500);
+        retryTimer = window.setTimeout(connect, 2500);
       });
       socket.addEventListener("error", () => {
         status = "offline";
@@ -759,6 +1387,7 @@ const realClient: RelayClient = {
       });
     };
     connect();
+    const bc = subscribeBroadcastChannel(handler, status);
 
     return {
       unsubscribe: () => {
@@ -766,14 +1395,13 @@ const realClient: RelayClient = {
         window.clearTimeout(retryTimer);
         socket?.removeEventListener("message", listener);
         socket?.close();
+        bc.unsubscribe();
       },
       getStatus: () => status,
     };
   },
 
-  publish(event) {
-    void event;
-  },
+  publish: publishBroadcastChannel,
 };
 
 export const apiClient: RelayClient = USE_MOCK ? mockClient : realClient;

@@ -1,7 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { CrisisSearchResponse } from "../../contract/types";
+import type {
+  CrisisSearchResponse,
+  MarketplaceCategory,
+} from "../../contract/types";
+import { useOrg } from "@/components/org-provider";
 import { VoiceSearch } from "@/components/voice-search";
 import { useToast } from "@/components/toast-provider";
 import { apiClient } from "@/lib/api";
@@ -13,16 +17,32 @@ const LANGUAGES = [
   { code: "mr-IN", label: "मराठी" },
 ];
 
+const CATEGORIES: MarketplaceCategory[] = [
+  "BEARING",
+  "V_BELT",
+  "PROXIMITY_SENSOR",
+  "SOLENOID_VALVE",
+  "VFD_DRIVE",
+  "HYDRAULIC_VALVE",
+  "OTHER",
+];
+
 interface DisplayCard {
   key: string;
+  tier: 1 | 2 | 3;
   tierLabel: string;
+  sku: string;
   name: string;
+  unitId: string;
   unitName: string;
   etaMinutes: number;
   confidence: number;
+  partCostInr: number;
+  bountyInr: number;
   specTags: string[];
   savedVsOem: number;
   reason: string;
+  isDemo: boolean;
 }
 
 function readImage(file: File): Promise<string> {
@@ -46,70 +66,117 @@ function tierLabel(tier: number): string {
   return "Tier 3 · Local CNC/Rewind Fallback";
 }
 
-export function AiCrisisSearch() {
+export function AiCrisisSearch({
+  hourlyDowntimeCostInr = 25000,
+  onSearchResult,
+  onSelectOption,
+}: {
+  hourlyDowntimeCostInr?: number;
+  onSearchResult?: (response: CrisisSearchResponse) => void;
+  onSelectOption?: (option: {
+    sku: string;
+    partName: string;
+    tier: 1 | 2 | 3;
+    bountyInr: number;
+    partCostInr: number;
+    unitId: string;
+  }) => void;
+}) {
   const { notify } = useToast();
+  const { unitId } = useOrg();
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string>("");
+  const [oemLeadTimeHours, setOemLeadTimeHours] = useState("72");
   const [imageBase64, setImageBase64] = useState("");
   const [imageName, setImageName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<CrisisSearchResponse | null>(null);
   const [inputKey, setInputKey] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const cleanQuery = query.replace(/^(en-IN|hi-IN|mr-IN)\s*/, "");
-  const localCards: DisplayCard[] = response
-    ? []
-    : rescueResultsFor(cleanQuery).map((result) => ({
-        key: result.sku,
-        tierLabel: result.tierLabel,
-        name: result.name,
-        unitName: result.unitName,
-        etaMinutes: result.etaMinutes,
-        confidence: result.confidence,
-        specTags: result.specTags,
-        savedVsOem: result.savedVsOem,
-        reason: "Mock rescue index · exact catalog match",
-      }));
+  const cleanQuery = query.replace(/^(en-IN|hi-IN|mr-IN)\s*/, "").trim();
+
+  const localCards: DisplayCard[] =
+    response || !apiClient.isMock
+      ? []
+      : rescueResultsFor(cleanQuery).map((result) => ({
+          key: result.sku,
+          tier: result.tier,
+          tierLabel: result.tierLabel,
+          sku: result.sku,
+          name: result.name,
+          unitId: result.unitId,
+          unitName: result.unitName,
+          etaMinutes: result.etaMinutes,
+          confidence: result.confidence,
+          partCostInr: 1450,
+          bountyInr: result.bounty,
+          specTags: result.specTags,
+          savedVsOem: result.savedVsOem,
+          reason: "Mock preview · run search for API result",
+          isDemo: true,
+        }));
+
   const cards: DisplayCard[] = response
     ? response.options.map((option, index) => ({
         key: `${option.tier}-${option.matchedSku}-${index}`,
+        tier: option.tier,
         tierLabel: tierLabel(option.tier),
-        name: `${option.brand} ${option.partName}`,
+        sku: option.matchedSku,
+        name: `${option.brand} ${option.partName}`.trim(),
+        unitId: option.unit.id,
         unitName: option.unit.name,
         etaMinutes: option.etaMinutes,
         confidence: Math.round(option.confidenceScore * 100),
+        partCostInr: option.partCostInr,
+        bountyInr: option.bountyInr,
         specTags: [
           `₹${option.partCostInr.toLocaleString("en-IN")} part`,
+          `₹${option.bountyInr.toLocaleString("en-IN")} bounty`,
+          `${option.distanceKm.toFixed(1)} km`,
           ...Object.entries(response.aiExtraction?.specs ?? {})
-            .slice(0, 3)
+            .slice(0, 2)
             .map(([key, value]) => `${key}: ${value}`),
         ],
         savedVsOem: option.savingsInr,
         reason:
           option.equivalenceNote ??
-          `Trust ${option.unit.trustScore}/100 · ${option.unit.zone.replace("_", " ")}`,
+          `Trust ${option.unit.trustScore}/100 · ${option.unit.zone.replace(/_/g, " ")}`,
+        isDemo: false,
       }))
     : localCards;
 
   async function search() {
-    if (!cleanQuery.trim() && !imageBase64) {
+    if (!cleanQuery && !imageBase64) {
       notify("Type a part or attach a photo first.", "error");
       return;
     }
     setLoading(true);
+    setError(null);
     try {
+      const leadTime = Number(oemLeadTimeHours);
       const result = await apiClient.searchCrisis({
-        requestingUnitId: "unit-north-01",
+        requestingUnitId: unitId,
         querySku: cleanQuery || undefined,
+        partDescription: cleanQuery || undefined,
+        category: category || undefined,
         imageBase64: imageBase64 || undefined,
+        hourlyDowntimeCostInr: Math.max(0, Number(hourlyDowntimeCostInr) || 25000),
+        oemLeadTimeHours: Number.isFinite(leadTime) && leadTime > 0 ? leadTime : undefined,
       });
       setResponse(result);
-      if (result.aiExtraction) setQuery(result.aiExtraction.extractedSku);
-      if (result.aiExtraction) {
+      onSearchResult?.(result);
+      if (result.aiExtraction?.extractedSku) {
+        setQuery(result.aiExtraction.extractedSku);
         notify(`AI identified ${result.aiExtraction.extractedSku}`);
+      } else {
+        notify(`Found ${result.options.length} rescue option${result.options.length === 1 ? "" : "s"}`);
       }
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Crisis search failed.", "error");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Crisis search failed.";
+      setError(msg);
+      notify(msg, "error");
     } finally {
       setLoading(false);
     }
@@ -119,11 +186,43 @@ export function AiCrisisSearch() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="label">Breakdown search</span>
-        <span className="chip">{cards.length} rescue paths found</span>
+        <span className="chip">
+          {response ? `Live · ${cards.length}` : `${cards.length}`} rescue paths
+        </span>
       </div>
       <div className="mt-4">
         <VoiceSearch query={query} onQuery={setQuery} languages={LANGUAGES} />
       </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="label">Category (optional)</span>
+          <select
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            className="control mt-1.5 w-full px-3 py-2 text-xs"
+          >
+            <option value="">Auto-detect</option>
+            {CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat.replace(/_/g, " ")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="label">OEM lead time (hours)</span>
+          <input
+            type="number"
+            min={1}
+            step={1}
+            value={oemLeadTimeHours}
+            onChange={(event) => setOemLeadTimeHours(event.target.value)}
+            className="control mt-1.5 w-full px-3 py-2 text-xs"
+          />
+        </label>
+      </div>
+
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <input
           key={inputKey}
@@ -140,8 +239,8 @@ export function AiCrisisSearch() {
               setImageBase64(base64);
               setImageName(file.name);
               setResponse(null);
-            } catch (error) {
-              notify(error instanceof Error ? error.message : "Image upload failed.", "error");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Image upload failed.", "error");
             }
           }}
         />
@@ -155,7 +254,7 @@ export function AiCrisisSearch() {
         <button
           type="button"
           onClick={() => void search()}
-          disabled={loading || (!cleanQuery.trim() && !imageBase64)}
+          disabled={loading || (!cleanQuery && !imageBase64)}
           className="primary-button px-4 py-2.5 text-[10px] disabled:cursor-not-allowed disabled:opacity-40"
         >
           {loading ? "Searching…" : "Identify & Search"}
@@ -174,6 +273,11 @@ export function AiCrisisSearch() {
           </button>
         ) : null}
       </div>
+
+      {error ? (
+        <p className="soft-card border-danger mt-5 p-3 text-xs text-danger">{error}</p>
+      ) : null}
+
       {loading ? (
         <p className="soft-card border-purple mt-5 animate-pulse p-3 text-xs text-purple-rich">
           {imageBase64
@@ -181,6 +285,7 @@ export function AiCrisisSearch() {
             : "Searching MIDC rescue paths..."}
         </p>
       ) : null}
+
       {response?.aiExtraction ? (
         <div className="soft-card border-purple mt-5 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -196,9 +301,7 @@ export function AiCrisisSearch() {
             {response.aiExtraction.brand} · {response.aiExtraction.partName}
           </p>
           <div className="mt-4 flex flex-wrap gap-1.5">
-            <span className="chip purple-badge">
-              {response.aiExtraction.category}
-            </span>
+            <span className="chip purple-badge">{response.aiExtraction.category}</span>
             {Object.entries(response.aiExtraction.specs).map(([key, value]) => (
               <span key={key} className="chip purple-badge">
                 {key}: {value}
@@ -207,29 +310,42 @@ export function AiCrisisSearch() {
           </div>
         </div>
       ) : null}
-      {response && !response.aiExtraction ? (
+
+      {response && imageBase64 && !response.aiExtraction ? (
         <p className="soft-card border-warning mt-5 p-3 text-xs text-warning">
-          Photo confidence was too low. Showing fallback fabrication paths from live rescue options.
+          Photo confidence was too low. Showing fallback rescue options returned by the backend.
         </p>
       ) : null}
+
       {response ? (
-        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        <div className="mt-5 grid gap-3 sm:grid-cols-4">
           <div className="metric-card flex items-center justify-between gap-2 text-[11px]">
-            <span className="label">Exact</span> <span className="value">{response.summary.exactMatches}</span>
+            <span className="label">Crisis ID</span>{" "}
+            <span className="value truncate text-[11px]" title={response.crisis.id}>
+              {response.crisis.id}
+            </span>
           </div>
           <div className="metric-card flex items-center justify-between gap-2 text-[11px]">
-            <span className="label">Equivalent</span> <span className="value">{response.summary.equivalentMatches}</span>
+            <span className="label">Exact</span>{" "}
+            <span className="value">{response.summary.exactMatches}</span>
+          </div>
+          <div className="metric-card flex items-center justify-between gap-2 text-[11px]">
+            <span className="label">Equivalent</span>{" "}
+            <span className="value">{response.summary.equivalentMatches}</span>
           </div>
           <div className="metric-card flex items-center justify-between gap-2 text-[11px]">
             <span className="label">Best savings</span>{" "}
-            <span className="font-mono text-[11px] font-semibold text-success">₹{response.summary.bestSavingsInr.toLocaleString("en-IN")}</span>
+            <span className="font-mono text-[11px] font-semibold text-success">
+              ₹{response.summary.bestSavingsInr.toLocaleString("en-IN")}
+            </span>
           </div>
         </div>
       ) : null}
+
       <div className="mt-6 grid gap-3 md:grid-cols-3">
         {cards.length === 0 ? (
           <p className="empty-state text-xs md:col-span-3">
-            Query a part such as “6205 bearing”, “VFD”, or “PLC”, or attach a nameplate photo.
+            Query a part SKU/name such as &ldquo;6205 bearing&rdquo;, &ldquo;V-belt&rdquo;, or &ldquo;sensor&rdquo;, or attach a nameplate photo, then click &ldquo;Identify &amp; Search&rdquo;.
           </p>
         ) : (
           cards.map((card) => (
@@ -241,7 +357,9 @@ export function AiCrisisSearch() {
                 <span className={`${tierBadgeClass(card.tierLabel)} max-w-full whitespace-normal leading-tight`}>
                   {card.tierLabel}
                 </span>
-                <span className="font-mono text-[10px] font-semibold text-muted">{card.confidence}%</span>
+                <span className="font-mono text-[10px] font-semibold text-muted">
+                  {card.confidence}%
+                </span>
               </div>
               <h3 className="mt-4 text-sm font-bold text-ink">{card.name}</h3>
               <p className="mt-1 text-[11px] text-ink-soft">{card.unitName}</p>
@@ -260,7 +378,9 @@ export function AiCrisisSearch() {
                 </div>
                 <div>
                   <p className="label">Match</p>
-                  <p className="mt-1 font-mono text-[11px] font-semibold text-success">{card.confidence}%</p>
+                  <p className="mt-1 font-mono text-[11px] font-semibold text-success">
+                    {card.confidence}%
+                  </p>
                 </div>
                 <div className="col-span-2 rounded-xl border border-success/30 bg-success-soft px-3 py-2">
                   <p className="label text-success">₹ Saved vs. OEM wait</p>
@@ -269,6 +389,25 @@ export function AiCrisisSearch() {
                   </p>
                 </div>
               </div>
+              {onSelectOption ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectOption({
+                      sku: card.sku,
+                      partName: card.name,
+                      tier: card.tier,
+                      bountyInr: card.bountyInr,
+                      partCostInr: card.partCostInr,
+                      unitId: card.unitId,
+                    });
+                    notify(`Selected ${card.sku} for ping routing`);
+                  }}
+                  className="secondary-button mt-3 w-full py-2 text-[10px]"
+                >
+                  Use for smart ping
+                </button>
+              ) : null}
             </article>
           ))
         )}

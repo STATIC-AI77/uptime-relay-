@@ -9,31 +9,53 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
   const { notify } = useToast();
   const [pending, setPending] = useState<EquivalentSuggestion[]>([]);
   const [active, setActive] = useState<EquivalentSuggestion | null>(null);
+  const [overrideSwapId, setOverrideSwapId] = useState<string | null>(null);
+  const effectiveSwapId = overrideSwapId ?? swapId;
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let activeRequest = true;
     apiClient
       .listEquivalentSuggestions()
       .then((result) => {
-        if (activeRequest) setPending(result.suggestions);
+        if (!activeRequest) return;
+        setPending(result.suggestions ?? []);
+        setError(null);
       })
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        if (!activeRequest) return;
+        setError(err instanceof Error ? err.message : "Failed to load suggestions.");
+      })
+      .finally(() => {
+        if (activeRequest) setLoading(false);
+      });
     return () => {
       activeRequest = false;
     };
   }, []);
 
   async function generate() {
+    const targetSwapId = effectiveSwapId.trim();
+    if (!targetSwapId) {
+      notify("Enter or create a Swap ID first.", "error");
+      return;
+    }
     setBusy(true);
+    setError(null);
     try {
-      const result = await apiClient.suggestEquivalent(swapId);
+      const result = await apiClient.suggestEquivalent(targetSwapId);
       setActive(result.suggestion);
-      setPending((current) =>
-        [result.suggestion, ...current.filter((item) => item.id !== result.suggestion.id)],
-      );
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Unable to suggest equivalence.", "error");
+      setPending((current) => [
+        result.suggestion,
+        ...current.filter((item) => item.id !== result.suggestion.id),
+      ]);
+      notify("Generated equivalent suggestion");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unable to suggest equivalence.";
+      setError(msg);
+      notify(msg, "error");
     } finally {
       setBusy(false);
     }
@@ -49,8 +71,8 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
         current.map((item) => (item.id === result.suggestion.id ? result.suggestion : item)),
       );
       notify("Rule added to Tier-2 Equivalence Matrix");
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Approval failed.", "error");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Approval failed.", "error");
     } finally {
       setBusy(false);
     }
@@ -65,18 +87,33 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
             Compile fuzzy AI resolutions into deterministic Tier-2 rules.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void generate()}
-          disabled={busy}
-          className="secondary-button px-4 py-2.5 text-[10px] disabled:opacity-40"
-        >
-          {busy ? "Working…" : "Compile into Permanent Equivalence Rule"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={effectiveSwapId}
+            onChange={(event) => setOverrideSwapId(event.target.value)}
+            placeholder="Swap ID"
+            className="control w-40 px-3 py-2 font-mono text-xs"
+          />
+          <button
+            type="button"
+            onClick={() => void generate()}
+            disabled={busy}
+            className="secondary-button px-4 py-2.5 text-[10px] disabled:opacity-40"
+          >
+            {busy ? "Working…" : "Compile into Permanent Equivalence Rule"}
+          </button>
+        </div>
       </div>
-      {pending.length > 0 ? (
+
+      {error ? (
+        <p className="soft-card border-danger p-3 text-xs text-danger">{error}</p>
+      ) : null}
+
+      {loading ? (
+        <p className="empty-state text-xs">Loading equivalence suggestions…</p>
+      ) : pending.length > 0 ? (
         <div>
-          <p className="label mb-3">Pending AI rules</p>
+          <p className="label mb-3">AI equivalence rules ({pending.length})</p>
           <div className="space-y-2">
             {pending.map((item) => (
               <button
@@ -99,7 +136,12 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
             ))}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <p className="empty-state text-xs">
+          No pending equivalence suggestions yet. Complete or select a swap to compile a rule.
+        </p>
+      )}
+
       {active ? (
         <div
           className="modal-backdrop fixed inset-0 z-[1100] p-4"
@@ -109,9 +151,7 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
         >
           <div className="modal-card max-w-lg">
             <div className="flex items-center justify-between gap-4">
-              <h3 className="panel-title">
-                Equivalence review
-              </h3>
+              <h3 className="panel-title">Equivalence review</h3>
               <button
                 type="button"
                 onClick={() => setActive(null)}
