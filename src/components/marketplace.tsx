@@ -264,31 +264,31 @@ export function Marketplace() {
 
   return (
     <div className="space-y-6">
-      <div className="soft-card flex flex-wrap items-center justify-between gap-4 p-5">
-        <div>
+      <div className="soft-card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <div className="min-w-0">
           <p className="label text-forest">
             {isDemoOrg ? "Demo organization" : "Authenticated organization"}
           </p>
-          <p className="mt-2 text-base font-semibold tracking-[-0.01em] text-ink">
+          <p className="mt-2 break-words text-base font-semibold tracking-[-0.01em] text-ink">
             {org?.name ?? (orgLoading ? "Resolving org…" : "Factory A — Hingna MIDC")}
           </p>
-          <p className="mt-1.5 text-[10px] uppercase tracking-[0.1em] text-muted">
+          <p className="mt-1.5 break-all text-[10px] uppercase tracking-[0.1em] text-muted">
             POST /api/orgs/ensure · {org?.id ?? unitId}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
             onClick={() => void loadInventory(categoryFilter, org?.id)}
             disabled={loading}
-            className="secondary-button px-3.5 py-2.5 text-[10px]"
+            className="secondary-button flex-1 px-3.5 py-2.5 text-[10px] sm:flex-none"
           >
             {loading ? "Refreshing…" : "Refresh"}
           </button>
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="primary-button px-4 py-2.5 text-[11px]"
+            className="primary-button flex-1 px-4 py-2.5 text-[11px] sm:flex-none"
           >
             List a machine part
           </button>
@@ -398,17 +398,17 @@ export function Marketplace() {
                     </div>
                   )}
                 </div>
-                <div className="p-5">
+                <div className="p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="chip purple-badge">{formatCategory(item.category)}</span>
                     <span className="rounded-full border border-edge bg-paper-bright px-2.5 py-1 text-[10px] font-semibold text-muted">
                       {formatQty(item)}
                     </span>
                   </div>
-                  <h4 className="mt-3 text-base font-bold tracking-[-0.02em] text-ink">
+                  <h4 className="mt-3 break-words text-base font-bold tracking-[-0.02em] text-ink">
                     {item.partName}
                   </h4>
-                  <p className="mt-1.5 text-[11px] text-ink-soft">
+                  <p className="mt-1.5 break-all text-[11px] text-ink-soft">
                     {item.brand} ·{" "}
                     <span className="font-mono text-[10px] text-muted">{item.sku}</span>
                   </p>
@@ -425,8 +425,8 @@ export function Marketplace() {
                       Valid until {new Date(item.validUntil).toLocaleDateString()}
                     </p>
                   ) : null}
-                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-edge pt-4">
-                    <div>
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
+                    <div className="min-w-0">
                       <p className="label">Unit price</p>
                       <span className="mt-1 block text-xl font-bold tracking-[-0.02em] text-ink">
                         {inr(item.unitPriceInr)}
@@ -436,7 +436,7 @@ export function Marketplace() {
                       type="button"
                       onClick={() => void book(item)}
                       disabled={ordering === item.id}
-                      className="primary-button px-4 py-2.5 text-[10px] disabled:opacity-45"
+                      className="primary-button shrink-0 px-4 py-2.5 text-[10px] disabled:opacity-45"
                     >
                       {ordering === item.id ? "Booking…" : "Book / Order"}
                     </button>
@@ -506,14 +506,14 @@ export function Marketplace() {
                 : "Attach part photos (max 5)"}
             </button>
             {images.length > 0 ? (
-              <div className="mt-4 grid grid-cols-5 gap-2">
+              <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {images.map((image, index) => (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     key={`${image.name}-${index}`}
                     src={image.base64}
                     alt={image.name}
-                    className="h-16 w-full rounded-xl border border-edge object-cover shadow-sm"
+                    className="aspect-square w-full rounded-xl border border-edge object-cover shadow-sm sm:aspect-auto sm:h-16"
                   />
                 ))}
               </div>
@@ -581,19 +581,19 @@ export function Marketplace() {
                 />
               </label>
             </div>
-            <div className="mt-6 flex flex-wrap gap-3 border-t border-edge pt-5">
+            <div className="mt-6 flex flex-col gap-2.5 border-t border-edge pt-5 sm:flex-row sm:gap-3">
               <button
                 type="button"
                 onClick={() => void submitListing()}
                 disabled={submitting}
-                className="primary-button flex-1 px-4 py-3 text-[11px] disabled:opacity-45"
+                className="primary-button w-full px-4 py-3 text-[11px] disabled:opacity-45 sm:flex-1"
               >
                 {submitting ? "Publishing…" : "Publish to MIDC marketplace"}
               </button>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="secondary-button px-4 py-3 text-[11px]"
+                className="secondary-button w-full px-4 py-3 text-[11px] sm:w-auto"
               >
                 Cancel
               </button>

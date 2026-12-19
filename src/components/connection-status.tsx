@@ -66,7 +66,7 @@ export function ConnectionStatusDot() {
           : "checking";
 
   return (
-    <span className="chip gap-2" title={tooltip}>
+    <span className="chip gap-1.5 px-2 py-1 text-[9px] sm:gap-2 sm:px-2.5 sm:text-[10px]" title={tooltip}>
       <span className={`h-1.5 w-1.5 rounded-full ${color}`} />
       {label}
     </span>

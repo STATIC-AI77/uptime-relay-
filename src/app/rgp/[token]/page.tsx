@@ -52,7 +52,7 @@ export default async function RgpPage({
         <Panel title="Scan at gate">
           <div className="mx-auto scan-card max-w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qr} alt={`QR code for ${pass.token}`} className="h-48 w-48 max-w-full rounded-lg" />
+            <img src={qr} alt={`QR code for ${pass.token}`} className="aspect-square h-auto w-44 max-w-full rounded-lg sm:h-48 sm:w-48" />
           </div>
           <p className="mt-4 break-all text-center text-[10px] uppercase tracking-[0.12em] text-muted">
             /rgp/verify/{pass.token}

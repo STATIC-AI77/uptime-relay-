@@ -14,7 +14,7 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="panel mx-auto max-w-lg p-7 sm:p-8">
+    <div className="panel mx-auto max-w-lg p-5 sm:p-8">
       <p className="label text-danger">Relay error</p>
       <h1 className="mt-2 text-xl font-bold text-forest-deep">This screen could not load</h1>
       <p className="mt-2 text-xs text-ink-soft">

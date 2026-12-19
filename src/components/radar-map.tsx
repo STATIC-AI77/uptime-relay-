@@ -105,14 +105,14 @@ export function RadarMap({
   }, [factory, ready, radarActive, units]);
 
   return (
-    <div className="relative isolate z-0 h-[360px] w-full overflow-hidden rounded-[18px] border border-edge-strong bg-forest-pale/40 shadow-[inset_0_1px_0_rgba(255,253,248,0.8)]">
+    <div className="relative isolate z-0 h-[260px] w-full overflow-hidden rounded-[18px] border border-edge-strong bg-forest-pale/40 shadow-[inset_0_1px_0_rgba(255,253,248,0.8)] sm:h-[360px]">
       <div ref={hostRef} className="absolute inset-0" />
       {!ready ? (
-        <div className="absolute inset-0 grid place-items-center bg-paper/70 text-xs font-medium tracking-[0.04em] text-muted">
+        <div className="absolute inset-0 grid place-items-center bg-paper/70 px-4 text-center text-xs font-medium tracking-[0.04em] text-muted">
           Initializing MIDC radar map...
         </div>
       ) : null}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[450] rounded-full border border-edge bg-paper-bright/92 px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-soft shadow-sm backdrop-blur-sm">
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[450] max-w-[calc(100%-1.5rem)] truncate rounded-full border border-edge bg-paper-bright/92 px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-soft shadow-sm backdrop-blur-sm sm:tracking-[0.14em]">
         Hingna / Butibori MIDC · OpenStreetMap
       </div>
     </div>

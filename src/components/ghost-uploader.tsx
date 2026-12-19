@@ -98,7 +98,7 @@ export function GhostUploader() {
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") inputRef.current?.click();
           }}
-          className="upload-zone min-h-56 cursor-pointer px-6 py-8"
+          className="upload-zone min-h-44 cursor-pointer px-4 py-6 sm:min-h-56 sm:px-6 sm:py-8"
         >
           <span className="grid h-14 w-14 place-items-center rounded-2xl border border-forest-soft/30 bg-paper-bright text-2xl text-forest-main shadow-sm">
             ⇪
@@ -106,7 +106,7 @@ export function GhostUploader() {
           <p className="mt-4 text-base font-semibold tracking-[-0.01em] text-ink">
             Drop register photo, Tally CSV, or GST invoice PDF
           </p>
-          <p className="mt-2 text-[11px] tracking-[0.04em] text-muted">
+          <p className="mt-2 break-words text-[11px] tracking-[0.04em] text-muted">
             PNG / JPG / CSV / PDF · POST /api/inventory/ingest · Unit: {unitId}
           </p>
           {fileName ? (
@@ -163,7 +163,7 @@ export function GhostUploader() {
                 setFileName(artifact.name);
                 void load(artifact.id);
               }}
-              className={`soft-card soft-card-hover flex w-full items-center justify-between gap-4 px-4 py-3 text-left ${
+              className={`soft-card soft-card-hover flex w-full flex-col items-start gap-1 px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-4 ${
                 selected === artifact.id ? "border-accent bg-forest-pale" : ""
               }`}
             >
@@ -176,8 +176,8 @@ export function GhostUploader() {
         </div>
       </div>
 
-      <div className="soft-card p-5">
-        <div className="flex items-center justify-between gap-3 border-b border-edge pb-4">
+      <div className="soft-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-4">
           <h3 className="panel-title">Before / after extraction</h3>
           <span
             className={`status-pill ${
@@ -227,7 +227,7 @@ export function GhostUploader() {
                     key={`raw-${item.id}`}
                     className="rounded-xl border border-edge/80 bg-paper-bright/60 p-3 text-[10px] text-muted"
                   >
-                    <span className="font-medium text-ink-soft">
+                    <span className="break-words font-medium text-ink-soft">
                       {item.rawSnippet ?? item.partName}
                     </span>
                   </div>
@@ -251,7 +251,7 @@ export function GhostUploader() {
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-1.5 text-[9px] uppercase tracking-[0.06em] text-muted">
+                    <p className="mt-1.5 break-all text-[9px] uppercase tracking-[0.06em] text-muted">
                       {item.normalizedSku ?? item.sku}
                     </p>
                   </div>

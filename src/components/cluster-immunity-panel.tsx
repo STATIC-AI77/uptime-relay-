@@ -156,13 +156,13 @@ export function ClusterImmunityPanel() {
             </div>
           ) : (
             pools.map((pool) => (
-              <article key={pool.id} className="soft-card p-5">
+              <article key={pool.id} className="soft-card p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h4 className="text-base font-bold tracking-[-0.02em] text-ink">
+                  <div className="min-w-0">
+                    <h4 className="break-words text-base font-bold tracking-[-0.02em] text-ink">
                       {pool.partName}
                     </h4>
-                    <p className="mt-1 text-[11px] leading-5 text-muted">
+                    <p className="mt-1 break-all text-[11px] leading-5 text-muted">
                       {pool.sku} · {pool.affectedUnitsCount} factories ·{" "}
                       {pool.breakdownsLast90Days} breakdowns/90d
                     </p>
@@ -171,7 +171,7 @@ export function ClusterImmunityPanel() {
                     {pool.isActive ? "ACTIVE" : "INACTIVE"}
                   </span>
                 </div>
-                <div className="mt-4 grid gap-3 text-[11px] sm:grid-cols-4">
+                <div className="mt-4 grid grid-cols-2 gap-3 text-[11px] lg:grid-cols-4">
                   <div className="metric-card">
                     <p className="label">Unit cost</p>
                     <p className="mt-1.5 text-sm font-semibold text-ink">
@@ -219,20 +219,20 @@ export function ClusterImmunityPanel() {
             recommendations.map((recommendation) => (
               <article
                 key={recommendation.sku}
-                className="soft-card border-warning/35 bg-gradient-to-b from-warning-soft/60 to-paper-bright p-5"
+                className="soft-card border-warning/35 bg-gradient-to-b from-warning-soft/60 to-paper-bright p-4 sm:p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h4 className="text-base font-bold tracking-[-0.02em] text-ink">
+                  <div className="min-w-0">
+                    <h4 className="break-words text-base font-bold tracking-[-0.02em] text-ink">
                       {recommendation.partName}
                     </h4>
-                    <p className="mt-1 text-[11px] leading-5 text-muted">
+                    <p className="mt-1 break-all text-[11px] leading-5 text-muted">
                       {recommendation.sku} · {recommendation.category.replace(/_/g, " ")}
                     </p>
                   </div>
                   <span className="status-pill border-warning text-warning">AI PREDICTED</span>
                 </div>
-                <div className="mt-4 grid gap-3 text-[11px] sm:grid-cols-3">
+                <div className="mt-4 grid grid-cols-2 gap-3 text-[11px] sm:grid-cols-3">
                   <div className="metric-card bg-paper-bright/80">
                     <p className="label">Recommended qty</p>
                     <p className="mt-1.5 text-sm font-semibold text-ink">
@@ -245,7 +245,7 @@ export function ClusterImmunityPanel() {
                       {recommendation.affectedUnitsCount}
                     </p>
                   </div>
-                  <div className="metric-card border-danger/20 bg-danger-soft/60">
+                  <div className="metric-card col-span-2 border-danger/20 bg-danger-soft/60 sm:col-span-1">
                     <p className="label text-danger">Next 90 days</p>
                     <p className="mt-1.5 text-sm font-semibold text-danger">
                       {recommendation.predictedBreakdownsNext90Days} breakdowns
@@ -270,7 +270,7 @@ export function ClusterImmunityPanel() {
                     type="button"
                     onClick={() => void activate(recommendation)}
                     disabled={activating === recommendation.sku}
-                    className="primary-button px-4 py-2.5 text-[10px] disabled:opacity-45"
+                    className="primary-button w-full px-4 py-2.5 text-[10px] disabled:opacity-45 sm:w-auto"
                   >
                     {activating === recommendation.sku
                       ? "Activating…"

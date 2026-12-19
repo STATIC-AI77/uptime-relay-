@@ -19,7 +19,7 @@ export function NavLinks({ items }: { items: NavItem[] }) {
 
   return (
     <nav
-      className="no-scrollbar flex w-full items-center gap-1 overflow-x-auto pb-0.5 lg:w-auto lg:overflow-visible lg:pb-0"
+      className="no-scrollbar flex w-full snap-x items-center gap-1 overflow-x-auto pb-1 lg:w-auto lg:overflow-visible lg:pb-0"
       aria-label="Primary"
     >
       {items.map((item) => {
@@ -29,7 +29,7 @@ export function NavLinks({ items }: { items: NavItem[] }) {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`nav-link ${active ? "nav-link-active" : ""}`}
+            className={`nav-link snap-start ${active ? "nav-link-active" : ""}`}
           >
             {active ? (
               <span className="h-1.5 w-1.5 rounded-full bg-purple" aria-hidden="true" />

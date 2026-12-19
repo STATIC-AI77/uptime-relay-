@@ -220,7 +220,7 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
             key={code}
             type="button"
             onClick={() => setLanguage(code)}
-            className={`flex-1 rounded-xl border px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] transition ${
+            className={`flex-1 rounded-xl border px-2 py-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] transition sm:px-3 sm:text-[11px] sm:tracking-[0.14em] ${
               language === code
                 ? "border-forest-deep bg-forest-main text-paper-bright shadow-sm"
                 : "border-edge bg-paper-bright/70 text-ink-soft hover:border-forest-soft hover:bg-forest-pale"
@@ -231,7 +231,7 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
         ))}
       </div>
 
-      <section className="panel min-h-[70vh] p-6 sm:p-7">
+      <section className="panel min-h-[60vh] p-4 sm:min-h-[70vh] sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-edge pb-5">
           <div className="min-w-0">
             <p className="label">{unit.name}</p>
@@ -255,7 +255,7 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
                 <h2 className="mt-2 text-2xl font-bold tracking-[-0.03em] text-ink">
                   {alert.part}
                 </h2>
-                <p className="mt-1 text-xs font-medium tracking-[0.06em] text-muted">
+                <p className="mt-1 break-all text-xs font-medium tracking-[0.06em] text-muted">
                   {alert.sku} · Ping {alert.id}
                 </p>
               </div>
@@ -289,7 +289,7 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
               <button
                 type="button"
                 onClick={() => setAvailable(true)}
-                className={`min-h-16 rounded-2xl border px-3 py-3 text-sm font-bold tracking-[0.01em] transition ${
+                className={`min-h-14 rounded-2xl border px-3 py-3 text-xs font-bold leading-snug tracking-[0.01em] transition sm:min-h-16 sm:text-sm ${
                   available
                     ? "border-success bg-success text-paper-bright shadow-sm"
                     : "border-edge bg-paper-bright text-ink-soft hover:border-forest-soft hover:bg-forest-pale"
@@ -300,7 +300,7 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
               <button
                 type="button"
                 onClick={() => setAvailable(false)}
-                className={`min-h-16 rounded-2xl border px-3 py-3 text-sm font-bold tracking-[0.01em] transition ${
+                className={`min-h-14 rounded-2xl border px-3 py-3 text-xs font-bold leading-snug tracking-[0.01em] transition sm:min-h-16 sm:text-sm ${
                   !available
                     ? "border-danger bg-danger text-paper-bright shadow-sm"
                     : "border-edge bg-paper-bright text-ink-soft hover:border-danger/40 hover:bg-danger-soft/40"

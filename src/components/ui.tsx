@@ -10,13 +10,13 @@ export function PageHeader({
   description?: string;
 }) {
   return (
-    <div className="mb-8">
+    <div className="mb-6 sm:mb-8">
       <p className="label flex items-center gap-2">
-        <span className="inline-block h-1.5 w-1.5 rounded-full bg-purple" />
+        <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-purple" />
         {eyebrow}
       </p>
-      <h1 className="page-title mt-3">{title}</h1>
-      {description ? <p className="page-description mt-3">{description}</p> : null}
+      <h1 className="page-title mt-2.5 sm:mt-3">{title}</h1>
+      {description ? <p className="page-description mt-2.5 sm:mt-3">{description}</p> : null}
     </div>
   );
 }
@@ -31,8 +31,8 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`panel p-6 ${className}`}>
-      <h2 className="panel-title mb-5 border-b border-edge pb-3">{title}</h2>
+    <section className={`panel p-4 sm:p-6 ${className}`}>
+      <h2 className="panel-title mb-4 border-b border-edge pb-3 sm:mb-5">{title}</h2>
       {children}
     </section>
   );

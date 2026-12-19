@@ -77,7 +77,7 @@ export function VoiceSearch({
           type="button"
           onClick={listen}
           aria-label="Start voice search"
-          className={`flex shrink-0 items-center justify-center border-l border-edge px-4 text-lg transition ${
+          className={`flex min-w-[48px] shrink-0 items-center justify-center border-l border-edge px-4 text-lg transition ${
             listening
               ? "animate-pulse bg-accent text-paper-bright"
               : "text-forest-main hover:bg-forest-pale hover:text-purple-rich"

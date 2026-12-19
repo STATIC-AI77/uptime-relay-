@@ -247,7 +247,7 @@ export function AiCrisisSearch({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="secondary-button px-4 py-2.5 text-[10px]"
+          className="secondary-button w-full px-4 py-2.5 text-[10px] sm:w-auto"
         >
           Upload / Snap Part Photo
         </button>
@@ -255,7 +255,7 @@ export function AiCrisisSearch({
           type="button"
           onClick={() => void search()}
           disabled={loading || (!cleanQuery && !imageBase64)}
-          className="primary-button px-4 py-2.5 text-[10px] disabled:cursor-not-allowed disabled:opacity-40"
+          className="primary-button w-full px-4 py-2.5 text-[10px] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
         >
           {loading ? "Searching…" : "Identify & Search"}
         </button>
@@ -318,10 +318,10 @@ export function AiCrisisSearch({
       ) : null}
 
       {response ? (
-        <div className="mt-5 grid gap-3 sm:grid-cols-4">
-          <div className="metric-card flex items-center justify-between gap-2 text-[11px]">
-            <span className="label">Crisis ID</span>{" "}
-            <span className="value truncate text-[11px]" title={response.crisis.id}>
+        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="metric-card flex flex-col items-start justify-between gap-1 text-[11px] sm:flex-row sm:items-center sm:gap-2">
+            <span className="label shrink-0">Crisis ID</span>{" "}
+            <span className="value max-w-full truncate text-[11px]" title={response.crisis.id}>
               {response.crisis.id}
             </span>
           </div>
@@ -333,8 +333,8 @@ export function AiCrisisSearch({
             <span className="label">Equivalent</span>{" "}
             <span className="value">{response.summary.equivalentMatches}</span>
           </div>
-          <div className="metric-card flex items-center justify-between gap-2 text-[11px]">
-            <span className="label">Best savings</span>{" "}
+          <div className="metric-card flex flex-col items-start justify-between gap-1 text-[11px] sm:flex-row sm:items-center sm:gap-2">
+            <span className="label shrink-0">Best savings</span>{" "}
             <span className="font-mono text-[11px] font-semibold text-success">
               ₹{response.summary.bestSavingsInr.toLocaleString("en-IN")}
             </span>
@@ -342,7 +342,7 @@ export function AiCrisisSearch({
         </div>
       ) : null}
 
-      <div className="mt-6 grid gap-3 md:grid-cols-3">
+      <div className="mt-6 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {cards.length === 0 ? (
           <p className="empty-state text-xs md:col-span-3">
             Query a part SKU/name such as &ldquo;6205 bearing&rdquo;, &ldquo;V-belt&rdquo;, or &ldquo;sensor&rdquo;, or attach a nameplate photo, then click &ldquo;Identify &amp; Search&rdquo;.

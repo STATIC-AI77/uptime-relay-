@@ -17,14 +17,14 @@ export default async function ImmunityPage() {
           <div className="space-y-3">
             {records.map((record) => (
               <article key={record.unitId} className="soft-card p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-ink">{record.unitName}</h3>
-                    <p className="text-[10px] uppercase tracking-[0.12em] text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                  <div className="min-w-0">
+                    <h3 className="break-words text-sm font-bold text-ink">{record.unitName}</h3>
+                    <p className="break-all text-[10px] uppercase tracking-[0.12em] text-muted">
                       {record.unitId}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex shrink-0 items-center gap-3">
                     <span className="text-lg font-bold text-forest">{record.immunityScore}</span>
                     <StatusPill status={record.tier} />
                   </div>
@@ -44,9 +44,9 @@ export default async function ImmunityPage() {
           <div className="space-y-2">
             {REPEAT_BREAKDOWNS.map((item) => (
               <div key={item.sku} className="soft-card p-3">
-                <div className="flex justify-between gap-3">
-                  <span className="text-sm font-semibold text-ink">{item.name}</span>
-                  <span className="text-sm font-bold text-danger">{item.trend}</span>
+                <div className="flex flex-wrap justify-between gap-2 sm:gap-3">
+                  <span className="min-w-0 break-words text-sm font-semibold text-ink">{item.name}</span>
+                  <span className="shrink-0 text-sm font-bold text-danger">{item.trend}</span>
                 </div>
                 <p className="mt-1 text-[11px] text-muted">
                   {item.incidents} incidents · {item.factories} factories
@@ -56,7 +56,7 @@ export default async function ImmunityPage() {
           </div>
         </Panel>
       </div>
-      <div className="mt-6 panel p-6">
+      <div className="mt-6 panel p-4 sm:p-6">
         <ClusterImmunityPanel />
       </div>
     </div>

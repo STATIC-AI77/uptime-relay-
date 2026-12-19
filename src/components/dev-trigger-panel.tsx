@@ -62,7 +62,7 @@ export function DevTriggerPanel() {
   }
 
   return (
-    <section className="panel p-6">
+    <section className="panel p-4 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-3">
         <h2 className="panel-title">Dev trigger / laptop to phone simulator</h2>
         <span className="status-pill border-accent">
@@ -73,18 +73,18 @@ export function DevTriggerPanel() {
         Open this page in two tabs. Events emitted here broadcast over
         BroadcastChannel so the other tab receives them instantly.
       </p>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
         <button
           type="button"
           onClick={() => trigger("ping")}
-          className="primary-button px-4 py-2.5 text-[10px]"
+          className="primary-button w-full px-4 py-2.5 text-[10px] sm:w-auto"
         >
           Send ping
         </button>
         <button
           type="button"
           onClick={() => trigger("status")}
-          className="secondary-button px-4 py-2.5 text-[10px]"
+          className="secondary-button w-full px-4 py-2.5 text-[10px] sm:w-auto"
         >
           Force online
         </button>
@@ -98,8 +98,8 @@ export function DevTriggerPanel() {
               key={event.id}
               className="flex items-center justify-between gap-3 rounded-r-xl border-l-2 border-accent bg-forest-pale/70 px-3 py-2 text-[11px]"
             >
-              <span className="font-medium text-ink">{event.type}</span>
-              <span className="font-mono text-[10px] text-muted">{new Date(event.at).toLocaleTimeString()}</span>
+              <span className="min-w-0 truncate font-medium text-ink">{event.type}</span>
+              <span className="shrink-0 font-mono text-[10px] text-muted">{new Date(event.at).toLocaleTimeString()}</span>
             </div>
           ))
         )}

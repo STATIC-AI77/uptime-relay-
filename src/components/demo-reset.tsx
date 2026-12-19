@@ -21,7 +21,7 @@ export function DemoReset() {
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 z-[1200] w-[min(19rem,calc(100vw-2rem))] rounded-2xl border border-danger/40 bg-paper-bright/95 p-4 shadow-lg backdrop-blur">
+    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 right-3 z-[1200] rounded-2xl border border-danger/40 bg-paper-bright/95 p-4 shadow-lg backdrop-blur sm:left-4 sm:right-auto sm:w-[19rem]">
       <div className="flex items-center justify-between gap-2">
         <p className="label text-danger/80">Admin demo reset · Alt+R</p>
         <button

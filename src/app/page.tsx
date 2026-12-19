@@ -16,21 +16,23 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
-      <div className="hero-panel px-6 py-8 sm:px-9 sm:py-11">
+      <div className="hero-panel px-5 py-7 sm:px-9 sm:py-11">
         <div className="relative z-10">
           <p className="inline-flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.2em] text-paper-bright/80">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-purple" aria-hidden="true" />
+            <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-purple" aria-hidden="true" />
             Mock-first relay console
           </p>
           <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-paper-bright sm:text-5xl">
             UptimeRelay
           </h1>
-          <div className="mt-5 inline-flex flex-wrap items-center gap-2 rounded-full border border-paper-bright/20 bg-paper-bright/10 px-3.5 py-1.5 text-[11px] font-medium tracking-[0.06em] text-paper-bright/90 backdrop-blur-sm">
-            <span className="h-1.5 w-1.5 rounded-full bg-lavender" aria-hidden="true" />
-            Data mode:{" "}
-            {apiClient.isMock
-              ? "MOCK FIXTURES + BROADCASTCHANNEL"
-              : `LIVE REST · ${apiClient.apiOrigin}`}
+          <div className="mt-5 inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-paper-bright/20 bg-paper-bright/10 px-3.5 py-1.5 text-[10px] font-medium tracking-[0.04em] text-paper-bright/90 backdrop-blur-sm sm:rounded-full sm:text-[11px] sm:tracking-[0.06em]">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lavender" aria-hidden="true" />
+            <span className="break-all sm:break-normal">
+              Data mode:{" "}
+              {apiClient.isMock
+                ? "MOCK FIXTURES + BROADCASTCHANNEL"
+                : `LIVE REST · ${apiClient.apiOrigin}`}
+            </span>
           </div>
         </div>
       </div>

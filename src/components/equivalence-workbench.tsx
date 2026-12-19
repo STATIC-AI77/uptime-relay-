@@ -87,18 +87,18 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
             Compile fuzzy AI resolutions into deterministic Tier-2 rules.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <input
             value={effectiveSwapId}
             onChange={(event) => setOverrideSwapId(event.target.value)}
             placeholder="Swap ID"
-            className="control w-40 px-3 py-2 font-mono text-xs"
+            className="control w-full px-3 py-2 font-mono text-xs sm:w-40"
           />
           <button
             type="button"
             onClick={() => void generate()}
             disabled={busy}
-            className="secondary-button px-4 py-2.5 text-[10px] disabled:opacity-40"
+            className="secondary-button w-full px-4 py-2.5 text-[10px] disabled:opacity-40 sm:w-auto"
           >
             {busy ? "Working…" : "Compile into Permanent Equivalence Rule"}
           </button>
@@ -120,13 +120,13 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
                 key={item.id}
                 type="button"
                 onClick={() => setActive(item)}
-                className="soft-card soft-card-hover flex w-full items-center justify-between gap-3 p-3 text-left"
+                className="soft-card soft-card-hover flex w-full flex-wrap items-center justify-between gap-2 p-3 text-left sm:gap-3"
               >
-                <span className="font-mono text-[11px] font-semibold text-ink">
+                <span className="min-w-0 break-all font-mono text-[11px] font-semibold text-ink">
                   {item.primarySku} ↔ {item.equivalentSku}
                 </span>
                 <span
-                  className={`status-pill ${
+                  className={`status-pill shrink-0 ${
                     item.status === "APPROVED" ? "border-success" : "border-warning"
                   }`}
                 >
@@ -160,8 +160,8 @@ export function EquivalenceWorkbench({ swapId }: { swapId: string }) {
                 ✕
               </button>
             </div>
-            <div className="soft-card border-accent mt-5 p-5">
-              <p className="text-sm font-semibold text-ink">
+            <div className="soft-card border-accent mt-5 p-4 sm:p-5">
+              <p className="break-all text-sm font-semibold text-ink">
                 {active.primarySku} <span className="text-accent">↔</span> {active.equivalentSku}
               </p>
               <p className="mt-1 text-[11px] text-ink-soft">

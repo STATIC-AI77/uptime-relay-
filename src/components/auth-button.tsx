@@ -31,7 +31,7 @@ export function AuthButton() {
         <button
           type="button"
           onClick={handleSignOut}
-          className="secondary-button px-3 py-1.5 text-[10px]"
+          className="secondary-button whitespace-nowrap px-2.5 py-1.5 text-[10px] sm:px-3"
         >
           Sign out
         </button>
@@ -40,7 +40,7 @@ export function AuthButton() {
   }
 
   return (
-    <Link href="/login" className="secondary-button px-3 py-1.5 text-[10px]">
+    <Link href="/login" className="secondary-button whitespace-nowrap px-2.5 py-1.5 text-[10px] sm:px-3">
       Sign in
     </Link>
   );

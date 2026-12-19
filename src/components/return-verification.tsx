@@ -138,7 +138,7 @@ export function ReturnVerification({ token }: { token: string }) {
               ))}
             </ul>
           ) : null}
-          <p className="mt-4 inline-flex rounded-full border border-forest-soft/30 bg-forest-pale px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-forest-main">
+          <p className="mt-4 inline-flex max-w-full break-all rounded-full border border-forest-soft/30 bg-forest-pale px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-forest-main">
             Swap {result.swap.id} · {result.swap.status}
           </p>
         </div>

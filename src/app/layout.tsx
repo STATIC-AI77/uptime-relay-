@@ -52,8 +52,8 @@ export default function RootLayout({
           <OrgProvider>
             <div className="flex min-h-screen flex-col">
             <header className="sticky top-0 z-[1000] border-b border-edge bg-paper-bright/88 backdrop-blur-xl">
-              <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
-                <Link href="/" className="flex shrink-0 items-center gap-2.5">
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 sm:gap-x-4 sm:gap-y-2.5 sm:px-6 sm:py-3 lg:flex-nowrap lg:px-8">
+                <Link href="/" className="flex shrink-0 items-center gap-2 sm:gap-2.5">
                   <span className="brand-mark" aria-hidden="true">
                     UR
                   </span>
@@ -64,24 +64,24 @@ export default function RootLayout({
                 <div className="order-3 w-full min-w-0 lg:order-2 lg:w-auto lg:flex-1 lg:px-2">
                   <NavLinks items={NAV} />
                 </div>
-                <div className="order-2 ml-auto flex shrink-0 items-center gap-2 lg:order-3">
+                <div className="order-2 ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-3">
                   <AuthButton />
                   <ConnectionStatusDot />
                 </div>
               </div>
             </header>
-            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+            <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-5 sm:px-6 sm:py-8 lg:px-8">
               {children}
             </main>
             <footer className="border-t border-edge/80 bg-paper/70">
-              <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-[11px] text-muted sm:px-6 lg:px-8">
-                <div className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-forest-main" aria-hidden="true" />
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-4 text-[11px] text-muted sm:gap-3 sm:px-6 sm:py-5 lg:px-8">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-forest-main" aria-hidden="true" />
                   <span className="font-display font-bold uppercase tracking-[0.14em] text-forest-deep">
                     UptimeRelay
                   </span>
-                  <span className="text-edge-strong">·</span>
-                  <span>Hingna / Butibori MIDC industrial relay network</span>
+                  <span className="hidden text-edge-strong sm:inline">·</span>
+                  <span className="text-[10px] sm:text-[11px]">Hingna / Butibori MIDC industrial relay network</span>
                 </div>
                 <span className="font-mono text-[10px] uppercase tracking-[0.12em]">
                   Junction console

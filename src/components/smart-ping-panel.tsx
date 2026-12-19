@@ -171,9 +171,9 @@ export function SmartPingPanel({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <p className="label">Smart ping routing</p>
-          <p className="mt-1 text-[11px] text-ink-soft">
+          <p className="mt-1 break-all text-[11px] text-ink-soft sm:break-normal">
             Ranked via <code className="font-mono text-[10px]">GET /api/crisis/{crisisId}/ping-candidates</code>
           </p>
         </div>
@@ -241,11 +241,11 @@ export function SmartPingPanel({
         </div>
       ) : null}
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {loading ? (
-          <p className="empty-state text-xs md:col-span-3">Ranking candidate units…</p>
+          <p className="empty-state text-xs md:col-span-2 lg:col-span-3">Ranking candidate units…</p>
         ) : candidates.length === 0 ? (
-          <p className="empty-state text-xs md:col-span-3">
+          <p className="empty-state text-xs md:col-span-2 lg:col-span-3">
             No candidate units returned for this crisis ID.
           </p>
         ) : (
@@ -262,7 +262,7 @@ export function SmartPingPanel({
                     : "soft-card-hover"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className={`chip ${index === 0 ? "chip-active" : ""}`}>
                     #{index + 1} {index === 0 ? "Top Pick" : "Ranked"}
                   </span>
@@ -309,15 +309,15 @@ export function SmartPingPanel({
               key={ping.id}
               className="soft-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[11px]"
             >
-              <div>
-                <p className="font-mono font-semibold text-ink">{ping.id}</p>
-                <p className="text-[10px] text-muted">
+              <div className="min-w-0">
+                <p className="break-all font-mono font-semibold text-ink">{ping.id}</p>
+                <p className="break-words text-[10px] text-muted">
                   Target: {ping.targetUnitId} · {ping.sku} · ₹{ping.bountyInr} · {ping.status}
                 </p>
               </div>
               <Link
                 href={`/storekeeper/${encodeURIComponent(ping.targetUnitId)}?pingId=${encodeURIComponent(ping.id)}&crisisId=${encodeURIComponent(crisisId)}&sku=${encodeURIComponent(ping.sku)}&bounty=${ping.bountyInr}`}
-                className="secondary-button px-3 py-1.5 text-[10px]"
+                className="secondary-button w-full px-3 py-2 text-[10px] sm:w-auto sm:py-1.5"
               >
                 Respond as storekeeper →
               </Link>

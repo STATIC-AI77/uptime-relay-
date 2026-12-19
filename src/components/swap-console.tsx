@@ -168,18 +168,18 @@ export function SwapConsole({
 
   return (
     <div className="space-y-5">
-      <div className="soft-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="soft-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <p className="label">Swap lifecycle state</p>
-          <span className="chip purple-badge">
+          <span className="chip purple-badge max-w-full break-all whitespace-normal sm:whitespace-nowrap">
             {swap ? `${swap.id} · ${swap.status}` : swapIdInput ? `Active: ${swapIdInput}` : "Ready"}
           </span>
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-1.5 sm:gap-2">
           {PIPELINE_STEPS.map((step, index) => (
-            <div key={step} className="flex items-center gap-2">
+            <div key={step} className="flex items-center gap-1.5 sm:gap-2">
               <span
-                className={`rounded-full border px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${
+                className={`rounded-full border px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.1em] sm:px-3 sm:py-1.5 sm:tracking-[0.12em] ${
                   index === stepIndex
                     ? "border-forest-deep bg-forest-main text-paper-bright shadow-sm ring-2 ring-purple/30"
                     : index < stepIndex
@@ -235,19 +235,19 @@ export function SwapConsole({
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
         <button
           type="button"
           disabled={busy}
           onClick={() => void createSwap()}
-          className="primary-button px-4 py-2.5 text-[11px]"
+          className="primary-button w-full px-4 py-2.5 text-[11px] sm:w-auto"
         >
           {busy ? "Working…" : "Create Atomic Swap"}
         </button>
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="secondary-button px-4 py-2.5 text-[11px]"
+          className="secondary-button w-full px-4 py-2.5 text-[11px] sm:w-auto"
         >
           Review 3-way confirmation
         </button>
@@ -255,13 +255,13 @@ export function SwapConsole({
           type="button"
           disabled={busy || !swapIdInput.trim()}
           onClick={() => void issueRgp()}
-          className="secondary-button px-4 py-2.5 text-[11px]"
+          className="secondary-button w-full px-4 py-2.5 text-[11px] sm:w-auto"
         >
           Issue QR Gate Pass
         </button>
         <Link
           href={`/rgp/${encodeURIComponent(rgpToken || "RGP-DEMO-7F3A")}`}
-          className="ghost-button px-4 py-2.5 text-[11px]"
+          className="ghost-button w-full px-4 py-2.5 text-[11px] sm:w-auto"
         >
           {rgpToken ? `Open RGP ${rgpToken} →` : "Open QR gate pass →"}
         </Link>
@@ -314,13 +314,13 @@ export function SwapConsole({
               ].map((row) => (
                 <div
                   key={row.label}
-                  className="soft-card flex items-start justify-between gap-4 p-4"
+                  className="soft-card flex flex-wrap items-start justify-between gap-3 p-4 sm:gap-4"
                 >
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-ink">{row.label}</p>
-                    <p className="mt-1 text-[11px] leading-5 text-muted">{row.detail}</p>
+                    <p className="mt-1 break-words text-[11px] leading-5 text-muted">{row.detail}</p>
                   </div>
-                  <span className="rounded-full border border-forest-soft/30 bg-forest-pale px-3 py-1.5 text-[11px] font-bold tracking-[0.02em] text-forest-deep">
+                  <span className="shrink-0 rounded-full border border-forest-soft/30 bg-forest-pale px-3 py-1.5 text-[11px] font-bold tracking-[0.02em] text-forest-deep">
                     {row.amount}
                   </span>
                 </div>

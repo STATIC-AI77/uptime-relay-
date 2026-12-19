@@ -122,7 +122,7 @@ export function CrisisConsole({
         onHourlyCostChange={setHourlyCost}
       />
 
-      <section className="panel p-6">
+      <section className="panel p-4 sm:p-6">
         <AiCrisisSearch
           hourlyDowntimeCostInr={hourlyCost}
           onSearchResult={(result) => {
@@ -147,8 +147,8 @@ export function CrisisConsole({
         />
       </section>
 
-      <section className="panel p-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <section className="panel p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-5">
           <h2 className="panel-title">Hingna / Butibori MIDC radar</h2>
           <span
             className={`status-pill ${radarActive ? "border-accent animate-pulse" : "border-edge"}`}
@@ -161,7 +161,7 @@ export function CrisisConsole({
           units={radarUnits}
           radarActive={radarActive}
         />
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
           {radarUnits.slice(0, 9).map((unit) => (
             <div
               key={unit.id}
@@ -174,7 +174,7 @@ export function CrisisConsole({
         </div>
       </section>
 
-      <section className="panel p-6">
+      <section className="panel p-4 sm:p-6">
         <SmartPingPanel
           crisisId={activeCrisisId}
           units={liveUnits}
@@ -192,8 +192,8 @@ export function CrisisConsole({
         />
       </section>
 
-      <section className="panel p-6">
-        <h2 className="panel-title mb-5 border-b border-edge pb-3">Live ping response</h2>
+      <section className="panel p-4 sm:p-6">
+        <h2 className="panel-title mb-4 border-b border-edge pb-3 sm:mb-5">Live ping response</h2>
         {events.length === 0 ? (
           <p className="empty-state text-xs">
             Waiting for storekeeper confirmations. Broadcast a ping above or trigger from /ingest in another tab.
@@ -205,10 +205,10 @@ export function CrisisConsole({
                 key={event.id}
                 className="flex items-center justify-between gap-3 rounded-r-xl border-l-2 border-accent bg-forest-pale/70 px-3 py-2 text-[11px]"
               >
-                <span className="text-ink-soft">
+                <span className="min-w-0 truncate text-ink-soft">
                   {event.type} · {"unitId" in event.payload ? event.payload.unitId : "cluster"}
                 </span>
-                <span className="font-mono text-[10px] text-muted">
+                <span className="shrink-0 font-mono text-[10px] text-muted">
                   {new Date(event.at).toLocaleTimeString()}
                 </span>
               </div>
@@ -234,8 +234,8 @@ export function CrisisConsole({
         ) : null}
       </section>
 
-      <section className="panel p-6">
-        <h2 className="panel-title mb-5 border-b border-edge pb-3">Atomic swap</h2>
+      <section className="panel p-4 sm:p-6">
+        <h2 className="panel-title mb-4 border-b border-edge pb-3 sm:mb-5">Atomic swap</h2>
         <SwapConsole
           crisisId={activeCrisisId}
           pingId={lastPingId}
@@ -247,12 +247,12 @@ export function CrisisConsole({
         />
       </section>
 
-      <section className="panel p-6">
+      <section className="panel p-4 sm:p-6">
         <EquivalenceWorkbench swapId={activeSwapId} />
       </section>
 
-      <section className="panel p-6">
-        <h2 className="panel-title mb-5 border-b border-edge pb-3">Crisis unit roster</h2>
+      <section className="panel p-4 sm:p-6">
+        <h2 className="panel-title mb-4 border-b border-edge pb-3 sm:mb-5">Crisis unit roster</h2>
         <div className="grid gap-3 md:grid-cols-2">
           {liveUnits.map((unit) => (
             <div
