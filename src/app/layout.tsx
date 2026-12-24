@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Geist_Mono, Inter, Manrope } from "next/font/google";
 import Link from "next/link";
 import { AuthButton } from "@/components/auth-button";
-import { ConnectionStatusDot } from "@/components/connection-status";
 import { DemoReset } from "@/components/demo-reset";
 import { NavLinks } from "@/components/nav-links";
+import { NavProgressBar } from "@/components/nav-progress-bar";
 import { OrgProvider } from "@/components/org-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import "./globals.css";
@@ -36,6 +36,7 @@ const NAV = [
   { href: "/rgp/RGP-DEMO-7F3A", label: "RGP" },
   { href: "/immunity", label: "Immunity" },
   { href: "/marketplace", label: "Marketplace" },
+  { href: "/org", label: "Org" },
   { href: "/deck", label: "Deck" },
 ];
 
@@ -45,9 +46,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${manrope.variable} ${inter.variable} ${geistMono.variable}`}
     >
       <body>
+        <NavProgressBar />
         <ToastProvider>
           <OrgProvider>
             <div className="flex min-h-screen flex-col">
@@ -66,7 +69,6 @@ export default function RootLayout({
                 </div>
                 <div className="order-2 ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-3">
                   <AuthButton />
-                  <ConnectionStatusDot />
                 </div>
               </div>
             </header>

@@ -1,7 +1,6 @@
 import { ReturnVerification } from "@/components/return-verification";
 import { Field, PageHeader, Panel, StatusPill } from "@/components/ui";
 import { apiClient } from "@/lib/api";
-import { FACTORY_A } from "@/lib/demo-data";
 import { dataUrlFor } from "@/lib/qr";
 
 export function generateStaticParams() {
@@ -14,7 +13,11 @@ export default async function RgpPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const { token: pass, unit, isFallback } = await apiClient.getRgp(token);
+  const [{ token: pass, unit, isFallback }, verifyResult] = await Promise.all([
+    apiClient.getRgp(token),
+    apiClient.verifyRgp(token).catch(() => null),
+  ]);
+  const gp = verifyResult?.gatePass;
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://junction-omega.vercel.app";
   const qr = await dataUrlFor(`${baseUrl}/rgp/verify/${pass.token}`);
   const item = pass.authorizedItems[0];
@@ -34,17 +37,24 @@ export default async function RgpPage({
           <div className="grid gap-6 sm:grid-cols-2">
             <div>
               <Field label="Status" value={<StatusPill status={pass.status} />} />
-              <Field label="Swap ID" value="SWAP-4471" />
-              <Field label="Part SKU" value={item?.sku ?? "—"} />
-              <Field label="Part" value={item?.name ?? "—"} />
-              <Field label="Quantity" value={`${item?.quantity ?? 0} ${item?.unit ?? ""}`} />
+              <Field label="Swap ID" value={gp?.swapId ?? verifyResult?.swap?.id ?? "—"} />
+              <Field label="Part SKU" value={gp?.sku ?? item?.sku ?? "—"} />
+              <Field label="Part" value={gp?.partName ?? item?.name ?? "—"} />
+              <Field
+                label="Quantity"
+                value={
+                  gp?.quantity !== undefined
+                    ? String(gp.quantity)
+                    : `${item?.quantity ?? 0} ${item?.unit ?? ""}`
+                }
+              />
               <Field label="Issued" value={new Date(pass.issuedAt).toLocaleString()} />
             </div>
             <div>
-              <Field label="Factory A GSTIN" value={FACTORY_A.gstin} />
-              <Field label="Factory B GSTIN" value="27BBBBU4471K1ZP" />
-              <Field label="Unit" value={unit?.name ?? pass.unitId} />
-              <Field label="Recipient" value={pass.recipientName} />
+              <Field label="Borrower GSTIN" value={gp?.borrowerGstin ?? "—"} />
+              <Field label="Lender GSTIN" value={gp?.lenderGstin ?? "—"} />
+              <Field label="Unit" value={unit?.name ?? gp?.lenderUnitId ?? pass.unitId} />
+              <Field label="Recipient" value={gp?.borrowerUnitId ?? pass.recipientName} />
               <Field label="Expires" value={new Date(pass.expiresAt).toLocaleString()} />
             </div>
           </div>
@@ -52,7 +62,11 @@ export default async function RgpPage({
         <Panel title="Scan at gate">
           <div className="mx-auto scan-card max-w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qr} alt={`QR code for ${pass.token}`} className="aspect-square h-auto w-44 max-w-full rounded-lg sm:h-48 sm:w-48" />
+            <img
+              src={qr}
+              alt={`QR code for ${pass.token}`}
+              className="aspect-square h-auto w-44 max-w-full rounded-lg sm:h-48 sm:w-48"
+            />
           </div>
           <p className="mt-4 break-all text-center text-[10px] uppercase tracking-[0.12em] text-muted">
             /rgp/verify/{pass.token}

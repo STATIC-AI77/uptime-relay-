@@ -22,12 +22,13 @@ export function AuthButton() {
     const label = user.email ?? user.user_metadata?.full_name ?? "Signed in";
     return (
       <div className="flex items-center gap-2">
-        <span
-          className="hidden max-w-[160px] truncate text-[11px] text-ink-soft sm:inline"
+        <Link
+          href="/org"
+          className="hidden max-w-[160px] truncate text-[11px] font-medium text-ink-soft hover:text-forest-main hover:underline sm:inline"
           title={org ? `${label} · ${org.name} (${org.id})` : label}
         >
           {org ? org.name : label}
-        </span>
+        </Link>
         <button
           type="button"
           onClick={handleSignOut}

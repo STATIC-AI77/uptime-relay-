@@ -13,6 +13,7 @@ import type {
   CreateClusterPoolInput,
   CreateInventoryInput,
   CreateInventoryResponse,
+  UpdateInventoryInput,
   CreateSwapRequest,
   CrisisListResponse,
   CrisisSearchRequest,
@@ -32,6 +33,8 @@ import type {
   MarketplaceSwap,
   OrgEnsureRequest,
   OrgEnsureResponse,
+  OrgResponse,
+  OrgUpdateRequest,
   OrderPartRequest,
   OrderPartResponse,
   PingCandidatesResponse,
@@ -150,6 +153,25 @@ interface RequestOptions {
   root?: boolean;
 }
 
+async function getSupabaseAccessToken(): Promise<string | null> {
+  if (
+    typeof window === "undefined" ||
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  ) {
+    return null;
+  }
+
+  try {
+    const { createClient } = await import("@/lib/supabase/client");
+    const supabase = createClient();
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function request<T>(
   path: string,
   init?: RequestInit,
@@ -161,14 +183,20 @@ async function request<T>(
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+  const accessToken = await getSupabaseAccessToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  if (accessToken && !headers.Authorization && !headers.authorization) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+
   try {
     const response = await fetch(url, {
       ...init,
       signal: init?.signal ?? controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        ...init?.headers,
-      },
+      headers,
     });
 
     if (response.status === 204) {
@@ -255,7 +283,9 @@ function normalizeImageUrls(item: Partial<MarketplaceItem>): string[] {
   return [];
 }
 
-function normalizeInventoryItem(raw: Partial<MarketplaceItem>): MarketplaceItem {
+function normalizeInventoryItem(
+  raw: Partial<MarketplaceItem> & { valid_from?: string; valid_until?: string },
+): MarketplaceItem {
   return {
     id: raw.id ?? `inv-${newId()}`,
     unitId: raw.unitId ?? "unknown-unit",
@@ -274,8 +304,8 @@ function normalizeInventoryItem(raw: Partial<MarketplaceItem>): MarketplaceItem 
     unitPriceInr: typeof raw.unitPriceInr === "number" ? raw.unitPriceInr : 0,
     imageUrls: normalizeImageUrls(raw),
     rawSnippet: raw.rawSnippet,
-    validFrom: raw.validFrom,
-    validUntil: raw.validUntil,
+    validFrom: raw.validFrom ?? raw.valid_from,
+    validUntil: raw.validUntil ?? raw.valid_until,
     details: raw.details,
     createdAt: raw.createdAt ?? nowIso(),
   };
@@ -330,41 +360,36 @@ function leaderboardToImmunity(leaderboard: TrustScore[]): ImmunityRecord[] {
   });
 }
 
+function normalizeUnit(orgRaw: Record<string, unknown>): Unit {
+  return {
+    id: String(orgRaw.id ?? orgRaw.unitId ?? "org-unknown"),
+    name: String(orgRaw.name ?? orgRaw.orgName ?? "Unnamed Organization"),
+    status: (orgRaw.status as Unit["status"]) ?? "ONLINE",
+    lastPingAt: (orgRaw.lastPingAt as string | null) ?? null,
+    type: typeof orgRaw.type === "string" ? orgRaw.type : undefined,
+    zone: typeof orgRaw.zone === "string" ? orgRaw.zone : undefined,
+    gstin: typeof orgRaw.gstin === "string" ? orgRaw.gstin : undefined,
+    trustScore: typeof orgRaw.trustScore === "number" ? orgRaw.trustScore : undefined,
+  };
+}
+
 function normalizeOrgResponse(raw: unknown): OrgEnsureResponse {
   if (raw && typeof raw === "object") {
     const obj = raw as Record<string, unknown>;
     if (obj.org && typeof obj.org === "object") {
-      const orgRaw = obj.org as Record<string, unknown>;
       return {
-        org: {
-          id: String(orgRaw.id ?? orgRaw.unitId ?? "org-unknown"),
-          name: String(orgRaw.name ?? orgRaw.orgName ?? "Unnamed Organization"),
-          status: (orgRaw.status as Unit["status"]) ?? "ONLINE",
-          lastPingAt: (orgRaw.lastPingAt as string | null) ?? null,
-          type: typeof orgRaw.type === "string" ? orgRaw.type : undefined,
-          zone: typeof orgRaw.zone === "string" ? orgRaw.zone : undefined,
-          trustScore: typeof orgRaw.trustScore === "number" ? orgRaw.trustScore : undefined,
-        },
+        org: normalizeUnit(obj.org as Record<string, unknown>),
         created: Boolean(obj.created),
       };
     }
     if (obj.unit && typeof obj.unit === "object") {
-      const unitRaw = obj.unit as Record<string, unknown>;
       return {
-        org: {
-          id: String(unitRaw.id ?? unitRaw.unitId ?? "org-unknown"),
-          name: String(unitRaw.name ?? "Unnamed Organization"),
-          status: (unitRaw.status as Unit["status"]) ?? "ONLINE",
-          lastPingAt: (unitRaw.lastPingAt as string | null) ?? null,
-          type: typeof unitRaw.type === "string" ? unitRaw.type : undefined,
-          zone: typeof unitRaw.zone === "string" ? unitRaw.zone : undefined,
-          trustScore: typeof unitRaw.trustScore === "number" ? unitRaw.trustScore : undefined,
-        },
+        org: normalizeUnit(obj.unit as Record<string, unknown>),
         created: Boolean(obj.created),
       };
     }
   }
-  throw new RelayApiError("Unexpected response from /api/orgs/ensure", 500, "INVALID_RESPONSE");
+  throw new RelayApiError("Unexpected response from /api/orgs", 500, "INVALID_RESPONSE");
 }
 
 function subscribeBroadcastChannel(handler: EventHandler, status: ConnectionStatus): SubscribeHandle {
@@ -445,7 +470,7 @@ export interface RelayClient {
   ingestEvent(input: IngestEventInput): Promise<IngestResponse>;
   getRgp(token: string): Promise<RgpResponse>;
   verifyRgp(token: string): Promise<RgpVerifyResponse>;
-  getImmunity(): Promise<ImmunityResponse>;
+  getImmunity(zone?: ClusterZone | string): Promise<ImmunityResponse>;
   getClusterImmunity(zone?: ClusterZone | string): Promise<ClusterImmunityResponse>;
   getClusterRecommendations(zone?: ClusterZone | string): Promise<ClusterRecommendationsResponse>;
   createClusterPool(
@@ -464,8 +489,12 @@ export interface RelayClient {
   approveEquivalentSuggestion(id: string): Promise<ApproveEquivalentResponse>;
   ingestInventory(input: InventoryIngestRequest): Promise<InventoryIngestResponse>;
   ensureOrg(input: OrgEnsureRequest): Promise<OrgEnsureResponse>;
+  getMyOrg(): Promise<OrgResponse>;
+  updateOrg(orgId: string, input: OrgUpdateRequest): Promise<OrgResponse>;
   listInventory(params?: InventoryListParams): Promise<InventoryListResponse>;
   createInventory(input: CreateInventoryInput): Promise<CreateInventoryResponse>;
+  updateInventory(itemId: string, input: UpdateInventoryInput): Promise<{ item: MarketplaceItem }>;
+  deleteInventory(itemId: string): Promise<{ deleted: boolean }>;
   orderPart(input: OrderPartRequest): Promise<OrderPartResponse>;
   verifyRgpReturn(
     token: string,
@@ -920,10 +949,25 @@ const mockClient: RelayClient = {
     return clone({
       org: {
         ...base,
-        name: input.orgName?.trim() || "Factory A — Hingna MIDC",
+        name: input.orgName?.trim() || base.name,
+        zone: input.zone ?? base.zone,
+        type: input.type ?? base.type,
       },
       created: true,
     });
+  },
+
+  async getMyOrg() {
+    return clone({ org: mockUnits[0] });
+  },
+
+  async updateOrg(orgId, input) {
+    const target = mockUnits.find((u) => u.id === orgId) ?? mockUnits[0];
+    if (input.name !== undefined) target.name = input.name.trim() || target.name;
+    if (input.zone !== undefined) target.zone = input.zone;
+    if (input.type !== undefined) target.type = input.type;
+    if (input.gstin !== undefined) target.gstin = input.gstin;
+    return clone({ org: target });
   },
 
   async listInventory(params = {}) {
@@ -957,6 +1001,38 @@ const mockClient: RelayClient = {
     };
     mockMarketplaceItems.unshift(item);
     return clone({ item, imageUrls, vectorizedCount: imageUrls.length > 0 ? 1 : 0 });
+  },
+
+  async updateInventory(itemId, input) {
+    const target = mockMarketplaceItems.find((item) => item.id === itemId);
+    if (!target) throw new RelayApiError(`Unknown listing: ${itemId}`, 404, "NOT_FOUND");
+    if (input.sku !== undefined) target.sku = input.sku;
+    if (input.partName !== undefined) target.partName = input.partName;
+    if (input.brand !== undefined) target.brand = input.brand;
+    if (input.category !== undefined) target.category = input.category;
+    if (input.quantity !== undefined) target.quantity = input.quantity;
+    if (input.unitPriceInr !== undefined) target.unitPriceInr = input.unitPriceInr;
+    if (input.validFrom !== undefined) target.validFrom = input.validFrom;
+    if (input.validUntil !== undefined) target.validUntil = input.validUntil;
+    if (input.details !== undefined) target.details = input.details;
+    if (input.existingImageUrls !== undefined || (input.images && input.images.length > 0)) {
+      const kept =
+        input.existingImageUrls !== undefined
+          ? input.existingImageUrls
+          : target.imageUrls.filter((u) => !(input.removedImageUrls ?? []).includes(u));
+      const added = (input.images ?? []).map((img) => img.base64);
+      target.imageUrls = [...kept, ...added].slice(0, 5);
+    }
+    return clone({ item: target });
+  },
+
+  async deleteInventory(itemId) {
+    const index = mockMarketplaceItems.findIndex((item) => item.id === itemId);
+    if (index >= 0) {
+      mockMarketplaceItems.splice(index, 1);
+      return { deleted: true };
+    }
+    return { deleted: false };
   },
 
   async orderPart(input) {
@@ -1019,64 +1095,14 @@ const realClient: RelayClient = {
 
   getHealth: () => request<HealthResponse>("/health", undefined, { root: true, timeoutMs: 8_000 }),
 
-  // Backend does not expose GET /api/crises; derive live unit directory from /api/cluster/immunity.
   async getCrises() {
-    try {
-      const cluster = await realClient.getClusterImmunity("HINGNA_MIDC");
-      const units = leaderboardToUnits(cluster.leaderboard ?? []);
-      return {
-        crises: clone(mockCrises).slice(0, 1),
-        units: units.length > 0 ? units : clone(mockUnits),
-        generatedAt: nowIso(),
-        isFallback: true,
-      };
-    } catch {
-      return {
-        crises: clone(mockCrises),
-        units: clone(mockUnits),
-        generatedAt: nowIso(),
-        isFallback: true,
-      };
-    }
+    return request<CrisisListResponse>("/crises");
   },
 
-  // Backend does not expose GET /api/storekeeper/:unitId; resolve unit name/trust from leaderboard.
   async getStorekeeper(unitId) {
-    try {
-      const cluster = await realClient.getClusterImmunity("HINGNA_MIDC");
-      const match = (cluster.leaderboard ?? []).find((entry) => entry.unitId === unitId);
-      if (match) {
-        return {
-          unit: {
-            id: match.unitId ?? unitId,
-            name: match.unitName ?? unitId,
-            status: "ONLINE",
-            lastPingAt: null,
-            type: match.type,
-            trustScore: match.trustScore,
-          },
-          recentPings: [],
-          activeCrises: [],
-          isFallback: true,
-        };
-      }
-    } catch {
-      // Fall through to minimal unit stub so route still renders.
-    }
-    const fallback = mockUnits.find((item) => item.id === unitId);
-    return {
-      unit: fallback
-        ? clone(fallback)
-        : {
-            id: unitId,
-            name: unitId.replace(/[_-]+/g, " "),
-            status: "UNKNOWN",
-            lastPingAt: null,
-          },
-      recentPings: [],
-      activeCrises: [],
-      isFallback: true,
-    };
+    return request<StorekeeperResponse>(
+      `/storekeeper/${encodeURIComponent(unitId)}`,
+    );
   },
 
   // Legacy phase-1 simulator endpoint not exposed on production backend; broadcast locally.
@@ -1169,23 +1195,8 @@ const realClient: RelayClient = {
     }
   },
 
-  // Derive immunity records from live /api/cluster/immunity leaderboard (no GET /api/immunity).
-  async getImmunity() {
-    try {
-      const cluster = await realClient.getClusterImmunity("HINGNA_MIDC");
-      const records = leaderboardToImmunity(cluster.leaderboard ?? []);
-      if (records.length > 0) {
-        return { records, generatedAt: nowIso(), isFallback: false };
-      }
-    } catch {
-      // Fallback below keeps build & offline views resilient.
-    }
-    return {
-      records: clone(mockImmunityRecords),
-      generatedAt: nowIso(),
-      isFallback: true,
-    };
-  },
+  getImmunity: (zone) =>
+    request<ImmunityResponse>(`/immunity${withQuery({ zone })}`),
 
   getClusterImmunity: (zone = "HINGNA_MIDC") =>
     request<ClusterImmunityResponse>(`/cluster/immunity${withQuery({ zone })}`),
@@ -1293,6 +1304,21 @@ const realClient: RelayClient = {
     return normalizeOrgResponse(res);
   },
 
+  async getMyOrg() {
+    const res = await request<unknown>("/orgs/me");
+    const normalized = normalizeOrgResponse(res);
+    return { org: normalized.org };
+  },
+
+  async updateOrg(orgId, input) {
+    const res = await request<unknown>(`/orgs/${encodeURIComponent(orgId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+    const normalized = normalizeOrgResponse(res);
+    return { org: normalized.org };
+  },
+
   async listInventory(params = {}) {
     const res = await request<{ count?: number; items?: Partial<MarketplaceItem>[] }>(
       `/inventory${withQuery({
@@ -1324,6 +1350,26 @@ const realClient: RelayClient = {
       imageUrls: res.imageUrls ?? normalized.imageUrls,
       vectorizedCount: res.vectorizedCount ?? 0,
     };
+  },
+
+  async updateInventory(itemId, input) {
+    const res = await request<{ item: Partial<MarketplaceItem> }>(
+      `/inventory/${encodeURIComponent(itemId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      },
+      { timeoutMs: input.images?.length ? AI_TIMEOUT_MS : DEFAULT_TIMEOUT_MS },
+    );
+    return { item: normalizeInventoryItem(res.item ?? { id: itemId }) };
+  },
+
+  async deleteInventory(itemId) {
+    const res = await request<{ deleted?: boolean; ok?: boolean }>(
+      `/inventory/${encodeURIComponent(itemId)}`,
+      { method: "DELETE" },
+    );
+    return { deleted: Boolean(res?.deleted ?? res?.ok ?? true) };
   },
 
   orderPart: (input) =>

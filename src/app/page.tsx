@@ -11,6 +11,7 @@ export default function HomePage() {
     { href: "/rgp/RGP-DEMO-7F3A", label: "Relief goods pass", note: "Redeem token check" },
     { href: "/immunity", label: "Immunity", note: "Resilience scoring" },
     { href: "/marketplace", label: "Marketplace", note: "List, browse, and book parts" },
+    { href: "/org", label: "Organization", note: "Manage profile, zone & listings" },
     { href: "/deck", label: "Pitch deck", note: "Problem, economics, and architecture" },
   ];
 

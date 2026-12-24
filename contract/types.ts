@@ -44,6 +44,7 @@ export interface Unit {
   supplies?: SupplyItem[];
   type?: string;
   zone?: string;
+  gstin?: string;
   trustScore?: number;
 }
 
@@ -506,11 +507,24 @@ export interface OrgEnsureRequest {
   userId: string;
   email?: string;
   orgName?: string;
+  zone?: ClusterZone;
+  type?: string;
+}
+
+export interface OrgUpdateRequest {
+  name?: string;
+  zone?: ClusterZone;
+  type?: string;
+  gstin?: string;
 }
 
 export interface OrgEnsureResponse {
   org: Unit;
   created: boolean;
+}
+
+export interface OrgResponse {
+  org: Unit;
 }
 
 export interface CreateInventoryInput {
@@ -522,6 +536,21 @@ export interface CreateInventoryInput {
   quantity?: number;
   unitPriceInr: number;
   images?: MarketplaceImageInput[];
+  validFrom?: string;
+  validUntil?: string;
+  details?: string;
+}
+
+export interface UpdateInventoryInput {
+  sku?: string;
+  partName?: string;
+  brand?: string;
+  category?: MarketplaceCategory;
+  quantity?: number;
+  unitPriceInr?: number;
+  images?: MarketplaceImageInput[];
+  existingImageUrls?: string[];
+  removedImageUrls?: string[];
   validFrom?: string;
   validUntil?: string;
   details?: string;

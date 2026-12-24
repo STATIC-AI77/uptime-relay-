@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useOrg } from "@/components/org-provider";
 import { apiClient } from "@/lib/api";
 import type { UptimeEvent } from "../../contract/events";
 
 export function DevTriggerPanel() {
+  const { unitId, org } = useOrg();
+  const activeUnitId = unitId || "unit-north-01";
+  const activeUnitName = org?.name ?? activeUnitId;
   const [events, setEvents] = useState<UptimeEvent[]>([]);
   const connected = apiClient.isMock;
 
@@ -18,7 +22,7 @@ export function DevTriggerPanel() {
   function trigger(type: "ping" | "status") {
     void apiClient
       .ingestEvent({
-        unitId: "unit-north-01",
+        unitId: activeUnitId,
         type: type === "ping" ? "PING" : "STATUS_REPORT",
         payload: type === "ping" ? { note: "Manual tab ping" } : { status: "ONLINE" },
       })
@@ -30,26 +34,26 @@ export function DevTriggerPanel() {
               id: `local-${Date.now()}`,
               type: type === "ping" ? "unit.ping" : "unit.status_changed",
               at: new Date().toISOString(),
-              source: "mock",
+              source: apiClient.isMock ? "mock" : "server",
               payload:
                 type === "ping"
                   ? {
                       ping: {
                         id: `local-ping-${Date.now()}`,
-                        unitId: "unit-north-01",
+                        unitId: activeUnitId,
                         at: new Date().toISOString(),
                         source: "AGENT",
                         note: "This tab ping",
                       },
                       unit: {
-                        id: "unit-north-01",
-                        name: "North Clinic",
+                        id: activeUnitId,
+                        name: activeUnitName,
                         status: "ONLINE",
                         lastPingAt: new Date().toISOString(),
                       },
                     }
                   : {
-                      unitId: "unit-north-01",
+                      unitId: activeUnitId,
                       previous: "OFFLINE",
                       next: "ONLINE",
                       at: new Date().toISOString(),

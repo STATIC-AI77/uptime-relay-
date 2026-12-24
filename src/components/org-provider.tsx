@@ -10,8 +10,9 @@ import {
   type ReactNode,
 } from "react";
 import type { User } from "@supabase/supabase-js";
-import type { Unit } from "../../contract/types";
+import type { ClusterZone, OrgUpdateRequest, Unit } from "../../contract/types";
 import { apiClient } from "@/lib/api";
+import { invalidateInventoryCache, prefetchMarketplace } from "@/lib/inventory-cache";
 import { createClient } from "@/lib/supabase/client";
 
 const isSupabaseConfigured = Boolean(
@@ -20,9 +21,6 @@ const isSupabaseConfigured = Boolean(
 );
 
 const ORG_CACHE_PREFIX = "uptime-relay:org:";
-const DEFAULT_DEMO_USER_ID = "demo-operator-hingna";
-const DEFAULT_DEMO_EMAIL = "demo@uptimerelay.local";
-const DEFAULT_DEMO_ORG_NAME = "Factory A — Hingna MIDC";
 
 interface OrgContextValue {
   user: User | null;
@@ -32,19 +30,25 @@ interface OrgContextValue {
   error: string | null;
   isDemoOrg: boolean;
   isSupabaseConfigured: boolean;
-  ensureCurrentOrg: (orgName?: string) => Promise<Unit | null>;
+  ensureCurrentOrg: (orgName?: string, zone?: ClusterZone) => Promise<Unit | null>;
+  refreshOrg: () => Promise<Unit | null>;
+  updateCurrentOrg: (patch: OrgUpdateRequest) => Promise<Unit>;
   clearOrg: () => void;
 }
 
 const OrgContext = createContext<OrgContextValue>({
   user: null,
   org: null,
-  unitId: "unit_nagpur_agro_14",
+  unitId: "",
   loading: false,
   error: null,
-  isDemoOrg: true,
+  isDemoOrg: false,
   isSupabaseConfigured,
   ensureCurrentOrg: async () => null,
+  refreshOrg: async () => null,
+  updateCurrentOrg: async () => {
+    throw new Error("OrgProvider not mounted");
+  },
   clearOrg: () => {},
 });
 
@@ -85,12 +89,17 @@ function removeCachedOrg(userId: string): void {
 export function OrgProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [org, setOrg] = useState<Unit | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [error, setError] = useState<string | null>(null);
   const [lastUserId, setLastUserId] = useState<string | null>(null);
 
   const ensureForIdentity = useCallback(
-    async (userId: string, email: string, orgName?: string): Promise<Unit | null> => {
+    async (
+      userId: string,
+      email: string,
+      orgName?: string,
+      zone?: ClusterZone,
+    ): Promise<Unit | null> => {
       setLoading(true);
       setError(null);
       try {
@@ -98,12 +107,14 @@ export function OrgProvider({ children }: { children: ReactNode }) {
           userId,
           email,
           orgName,
+          zone,
         });
         setOrg(result.org);
         writeCachedOrg(userId, result.org);
+        prefetchMarketplace(result.org.id);
         return result.org;
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to ensure organization";
+        const message = err instanceof Error ? err.message : "Failed to load organization";
         setError(message);
         const cached = readCachedOrg(userId);
         if (cached) {
@@ -122,6 +133,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     let active = true;
 
     if (!isSupabaseConfigured) {
+      setLoading(false);
       return () => {
         active = false;
       };
@@ -144,6 +156,8 @@ export function OrgProvider({ children }: { children: ReactNode }) {
             ? `${nextUser.user_metadata.full_name} Unit`
             : undefined,
         );
+      } else {
+        setLoading(false);
       }
     });
 
@@ -167,6 +181,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
       } else {
         setOrg(null);
         setError(null);
+        setLoading(false);
       }
     });
 
@@ -177,22 +192,51 @@ export function OrgProvider({ children }: { children: ReactNode }) {
   }, [ensureForIdentity]);
 
   const ensureCurrentOrg = useCallback(
-    async (orgName?: string) => {
-      if (user) {
-        return ensureForIdentity(user.id, user.email ?? "", orgName);
+    async (orgName?: string, zone?: ClusterZone) => {
+      if (!user) {
+        return null;
       }
-      return ensureForIdentity(
-        DEFAULT_DEMO_USER_ID,
-        DEFAULT_DEMO_EMAIL,
-        orgName ?? DEFAULT_DEMO_ORG_NAME,
-      );
+      return ensureForIdentity(user.id, user.email ?? "", orgName, zone);
     },
     [user, ensureForIdentity],
+  );
+
+  const refreshOrg = useCallback(async () => {
+    if (!user) return null;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await apiClient.getMyOrg();
+      setOrg(result.org);
+      writeCachedOrg(user.id, result.org);
+      return result.org;
+    } catch {
+      // Fall back to /api/orgs/ensure if /api/orgs/me is not deployed yet.
+      return ensureForIdentity(user.id, user.email ?? "");
+    } finally {
+      setLoading(false);
+    }
+  }, [user, ensureForIdentity]);
+
+  const updateCurrentOrg = useCallback(
+    async (patch: OrgUpdateRequest) => {
+      if (!org) {
+        throw new Error("No active organization loaded.");
+      }
+      const result = await apiClient.updateOrg(org.id, patch);
+      setOrg(result.org);
+      if (user) {
+        writeCachedOrg(user.id, result.org);
+      }
+      return result.org;
+    },
+    [org, user],
   );
 
   const clearOrg = useCallback(() => {
     if (lastUserId) removeCachedOrg(lastUserId);
     if (user?.id) removeCachedOrg(user.id);
+    invalidateInventoryCache();
     setOrg(null);
     setUser(null);
     setError(null);
@@ -202,15 +246,17 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       org,
-      unitId: org?.id ?? (apiClient.isMock ? "unit-north-01" : "unit_nagpur_agro_14"),
+      unitId: org?.id ?? "",
       loading,
       error,
-      isDemoOrg: !user,
+      isDemoOrg: apiClient.isMock,
       isSupabaseConfigured,
       ensureCurrentOrg,
+      refreshOrg,
+      updateCurrentOrg,
       clearOrg,
     }),
-    [user, org, loading, error, ensureCurrentOrg, clearOrg],
+    [user, org, loading, error, ensureCurrentOrg, refreshOrg, updateCurrentOrg, clearOrg],
   );
 
   return <OrgContext.Provider value={value}>{children}</OrgContext.Provider>;
