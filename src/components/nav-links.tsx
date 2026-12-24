@@ -38,9 +38,6 @@ export function NavLinks({ items }: { items: NavItem[] }) {
             onFocus={onPrefetch}
             className={`nav-link snap-start ${active ? "nav-link-active" : ""}`}
           >
-            {active ? (
-              <span className="h-1.5 w-1.5 rounded-full bg-purple" aria-hidden="true" />
-            ) : null}
             {item.label}
           </Link>
         );

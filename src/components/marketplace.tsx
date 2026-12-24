@@ -1,22 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type {
+  EscrowBreakdown,
   MarketplaceCategory,
   MarketplaceImageInput,
   MarketplaceItem,
   MarketplaceSwap,
+  VerifyPaymentResponse,
 } from "../../contract/types";
+import { EscrowCheckoutDrawer } from "@/components/escrow-checkout-drawer";
 import { useOrg } from "@/components/org-provider";
+import { PaymentStatusBadge } from "@/components/payment-status-badge";
 import { useToast } from "@/components/toast-provider";
 import { apiClient } from "@/lib/api";
+import { computeEscrowBreakdown } from "@/lib/escrow";
 import {
   fetchInventoryCached,
   getCachedInventory,
   invalidateInventoryCache,
   setCachedInventory,
 } from "@/lib/inventory-cache";
+import { useEscrowCheckout } from "@/lib/use-escrow-checkout";
 import { patchWorkflowState } from "@/lib/workflow-state";
 
 const CATEGORIES: MarketplaceCategory[] = [
@@ -103,8 +109,9 @@ function readImages(files: FileList | null): Promise<ImageInput[]> {
   return Promise.all(Array.from(files).slice(0, 5).map(compressImage));
 }
 
-function inr(value: number): string {
-  return `₹${value.toLocaleString("en-IN")}`;
+function inr(value?: number | null): string {
+  const safe = typeof value === "number" && Number.isFinite(value) ? value : 0;
+  return `₹${safe.toLocaleString("en-IN")}`;
 }
 
 function formatQty(item: MarketplaceItem): string {
@@ -156,7 +163,31 @@ export function Marketplace() {
   const [deletingId, setDeletingId] = useState("");
   const [lastIndexed, setLastIndexed] = useState(0);
   const [order, setOrder] = useState<MarketplaceSwap | null>(null);
+  const [paidSwapByItem, setPaidSwapByItem] = useState<Record<string, string>>({});
+  const [orderedItemId, setOrderedItemId] = useState<string>("");
+  const [escrowDrawerOpen, setEscrowDrawerOpen] = useState(false);
   const ensuredOnceRef = useRef(false);
+
+  const handleOrderVerified = useCallback(
+    (res: VerifyPaymentResponse) => {
+      setOrder(res.swap);
+      if (orderedItemId) {
+        setPaidSwapByItem((prev) => ({ ...prev, [orderedItemId]: res.swap.id }));
+      }
+    },
+    [orderedItemId],
+  );
+
+  const escrow = useEscrowCheckout({
+    notify,
+    onSwapVerified: handleOrderVerified,
+  });
+
+  const orderBreakdown = useMemo<EscrowBreakdown>(() => {
+    if (escrow.serverBreakdown) return escrow.serverBreakdown;
+    if (order?.escrowBreakdown) return order.escrowBreakdown;
+    return computeEscrowBreakdown(order?.partMrpInr ?? 0, "BORROW_REPLACE", order?.bountyInr);
+  }, [escrow.serverBreakdown, order?.bountyInr, order?.escrowBreakdown, order?.partMrpInr]);
 
   const loadInventory = useCallback(
     async (
@@ -476,20 +507,36 @@ export function Marketplace() {
         partMrpInr: item.unitPriceInr,
         tier: 1,
       });
-      setOrder(result.swap);
+      const fallbackBreakdown = computeEscrowBreakdown(
+        result.swap.partMrpInr ?? item.unitPriceInr ?? 0,
+        "BORROW_REPLACE",
+        result.swap.bountyInr,
+      );
+      const normalizedSwap: MarketplaceSwap = {
+        ...result.swap,
+        partMrpInr: result.swap.partMrpInr ?? fallbackBreakdown.partMrpInr,
+        bountyInr: result.swap.bountyInr ?? fallbackBreakdown.bountyInr,
+        escrowInr: result.swap.escrowInr ?? fallbackBreakdown.totalInr,
+        escrowBreakdown: result.swap.escrowBreakdown ?? fallbackBreakdown,
+      };
+      setOrder(normalizedSwap);
+      setOrderedItemId(item.id);
+      escrow.resetFromSwap(normalizedSwap);
+      setEscrowDrawerOpen(true);
+      closeDetailModal();
       patchWorkflowState({
-        swapId: result.swap.id,
-        swapStatus: result.swap.status,
-        sku: result.swap.sku,
+        swapId: normalizedSwap.id,
+        swapStatus: normalizedSwap.status,
+        sku: normalizedSwap.sku,
         partName: item.partName,
         lenderUnitId: item.unitId,
-        partMrpInr: result.swap.partMrpInr,
-        bountyInr: result.swap.bountyInr,
+        partMrpInr: normalizedSwap.partMrpInr,
+        bountyInr: normalizedSwap.bountyInr,
       });
       const at = new Date().toISOString();
       apiClient.publish({
         v: 1,
-        id: `booking-${result.swap.id}`,
+        id: `booking-${normalizedSwap.id}`,
         type: "inventory.updated",
         at,
         source: apiClient.isMock ? "mock" : "server",
@@ -507,7 +554,7 @@ export function Marketplace() {
           updatedAt: at,
         },
       });
-      notify(`${item.sku} booked · escrow ${inr(result.swap.escrowInr)}`);
+      notify(`${item.sku} booked · escrow ${inr(normalizedSwap.escrowInr)}`);
     } catch (error) {
       notify(error instanceof Error ? error.message : "Booking failed.", "error");
     } finally {
@@ -560,22 +607,83 @@ export function Marketplace() {
       {order ? (
         <div className="soft-card border-success/30 bg-success-soft/60 p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="label text-success">Borrow-and-Replace swap created</p>
-              <p className="mt-2 text-base font-semibold text-ink">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="label text-success">Borrow-and-Replace swap created</p>
+                <PaymentStatusBadge
+                  status={escrow.paymentStatus}
+                  paymentId={escrow.razorpayPaymentId}
+                />
+              </div>
+              <p className="text-base font-semibold text-ink">
                 {order.id} · {order.sku}
               </p>
-              <p className="mt-1.5 text-[12px] leading-6 text-ink-soft">
-                MRP {inr(order.partMrpInr)} + 15% bounty {inr(order.bountyInr)} = escrow{" "}
-                <span className="font-semibold text-ink">{inr(order.escrowInr)}</span>
+              <p className="text-[12px] leading-6 text-ink-soft">
+                MRP {inr(orderBreakdown.partMrpInr)} + 15% bounty {inr(orderBreakdown.bountyInr)} + 2% fee{" "}
+                {inr(orderBreakdown.platformFeeInr)} = escrow{" "}
+                <span className="font-semibold text-ink">{inr(orderBreakdown.totalInr)}</span>
               </p>
+              {escrow.escrowLocked && escrow.rgpToken ? (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Link
+                    href={`/rgp/${encodeURIComponent(escrow.rgpToken)}`}
+                    className="secondary-button px-3 py-2 text-[10px]"
+                  >
+                    Open Gate Pass {escrow.rgpToken} →
+                  </Link>
+                  <Link
+                    href={`/rgp/verify/${encodeURIComponent(escrow.rgpToken)}`}
+                    className="primary-button px-3 py-2 text-[10px]"
+                  >
+                    Scan at Gate →
+                  </Link>
+                </div>
+              ) : null}
             </div>
-            <Link href="/crisis" className="secondary-button px-3 py-2 text-[10px]">
-              Track in crisis console →
-            </Link>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {escrow.escrowLocked ? (
+                <Link
+                  href={`/billings?swapId=${encodeURIComponent(order.id)}`}
+                  className="primary-button px-3.5 py-2 text-[10px]"
+                >
+                  View Invoice in Billings →
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEscrowDrawerOpen(true)}
+                  className="primary-button px-3.5 py-2 text-[10px]"
+                >
+                  Lock {inr(orderBreakdown.totalInr)} Escrow
+                </button>
+              )}
+              <Link href="/crisis" className="secondary-button px-3 py-2 text-[10px]">
+                Track in crisis console →
+              </Link>
+            </div>
           </div>
         </div>
       ) : null}
+
+      <EscrowCheckoutDrawer
+        open={escrowDrawerOpen && Boolean(order)}
+        swapId={order?.id}
+        title={order ? `Escrow Checkout · ${order.sku}` : "Escrow Checkout"}
+        subtitle="Authorize funds in escrow via Razorpay Test Mode. Money stays held until MIDC gate security scans the QR Returnable Gate Pass."
+        breakdown={orderBreakdown}
+        paymentStatus={escrow.paymentStatus}
+        razorpayPaymentId={escrow.razorpayPaymentId}
+        rgpToken={escrow.rgpToken}
+        rgpQrUrl={escrow.rgpQrUrl}
+        paying={escrow.paying}
+        error={escrow.error}
+        fallbackRecommended={escrow.fallbackRecommended}
+        onLockRazorpay={() =>
+          void escrow.lockEscrowViaRazorpay(async () => order?.id ?? null)
+        }
+        onSimulate={() => void escrow.simulateEscrow(async () => order?.id ?? null)}
+        onClose={() => setEscrowDrawerOpen(false)}
+      />
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -743,6 +851,14 @@ export function Marketplace() {
                           {deletingId === item.id ? "Removing…" : "Remove"}
                         </button>
                       </div>
+                    ) : paidSwapByItem[item.id] ? (
+                      <Link
+                        href={`/billings?swapId=${encodeURIComponent(paidSwapByItem[item.id])}`}
+                        onClick={(event) => event.stopPropagation()}
+                        className="secondary-button shrink-0 border-success/40 px-4 py-2.5 text-[10px] text-success"
+                      >
+                        View Invoice →
+                      </Link>
                     ) : (
                       <button
                         type="button"
@@ -839,7 +955,7 @@ export function Marketplace() {
                 </div>
 
                 {selectedItem.imageUrls.length > 1 ? (
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                     {selectedItem.imageUrls.slice(0, 5).map((url, index) => (
                       <button
                         key={`detail-thumb-${index}`}
@@ -872,9 +988,12 @@ export function Marketplace() {
                     </p>
                     {!(view === "mine" || (org?.id && selectedItem.unitId === org.id)) ? (
                       <p className="mt-1 text-[11px] text-muted">
-                        Est. Borrow-and-Replace escrow (MRP + 15% bounty):{" "}
+                        Est. Borrow-and-Replace escrow (MRP + 15% bounty + 2% fee):{" "}
                         <span className="font-semibold text-ink-soft">
-                          {inr(Math.round(selectedItem.unitPriceInr * 1.15))}
+                          {inr(
+                            computeEscrowBreakdown(selectedItem.unitPriceInr, "BORROW_REPLACE")
+                              .totalInr,
+                          )}
                         </span>
                       </p>
                     ) : null}
@@ -944,6 +1063,13 @@ export function Marketplace() {
                         {deletingId === selectedItem.id ? "Removing…" : "Remove"}
                       </button>
                     </>
+                  ) : paidSwapByItem[selectedItem.id] ? (
+                    <Link
+                      href={`/billings?swapId=${encodeURIComponent(paidSwapByItem[selectedItem.id])}`}
+                      className="primary-button flex-1 px-4 py-3 text-[11px]"
+                    >
+                      View Invoice in Billings →
+                    </Link>
                   ) : (
                     <button
                       type="button"

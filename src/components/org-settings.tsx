@@ -20,6 +20,7 @@ export function OrgSettings() {
   const [zone, setZone] = useState<ClusterZone>("HINGNA_MIDC");
   const [type, setType] = useState("FACTORY");
   const [gstin, setGstin] = useState("");
+  const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -33,6 +34,7 @@ export function OrgSettings() {
     setZone((org.zone as ClusterZone) || "HINGNA_MIDC");
     setType(org.type || "FACTORY");
     setGstin(org.gstin ?? "");
+    setPhone(org.phone ?? "");
   }, [org]);
 
   const loadMyInventory = useCallback(async (unitId: string) => {
@@ -58,6 +60,11 @@ export function OrgSettings() {
       setSaveError("Organization name is required.");
       return;
     }
+    const trimmedPhone = phone.trim();
+    if (trimmedPhone && !/^\+?[0-9\s-]{10,15}$/.test(trimmedPhone)) {
+      setSaveError("Please enter a valid phone number (10–15 digits, optional +91).");
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
@@ -66,6 +73,7 @@ export function OrgSettings() {
         zone,
         type,
         gstin: gstin.trim() || undefined,
+        phone: trimmedPhone || undefined,
       });
       notify("Organization profile updated");
     } catch (err) {
@@ -183,6 +191,17 @@ export function OrgSettings() {
               />
             </label>
 
+            <label className="block">
+              <span className="label">Operator phone number (optional)</span>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+                className="control mt-1.5 w-full px-3 py-2.5 font-mono text-xs"
+              />
+            </label>
+
             {saveError ? (
               <p className="soft-card border-danger p-3 text-xs text-danger">
                 {saveError}
@@ -213,6 +232,10 @@ export function OrgSettings() {
           <Field label="Unit ID" value={<span className="font-mono text-[11px]">{org.id}</span>} />
           <Field label="Status" value={<StatusPill status={org.status} />} />
           <Field label="Operator" value={user?.email ?? "—"} />
+          <Field
+            label="Phone"
+            value={org.phone ? <span className="font-mono text-[11px]">{org.phone}</span> : "—"}
+          />
           <Field
             label="Trust score"
             value={typeof org.trustScore === "number" ? `${org.trustScore}/100` : "—"}

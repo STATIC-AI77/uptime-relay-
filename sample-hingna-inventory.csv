@@ -1,0 +1,9 @@
+sku,name,brand,category,qty,unit_price_inr
+SKF-6205-2RS,Deep Groove Ball Bearing 6205-2RS,SKF,BEARING,6,650
+FAG-6206-2Z,Deep Groove Ball Bearing 6206-2Z,FAG,BEARING,4,780
+FENNER-B52,Classic V-Belt B52,Fenner,V_BELT,8,420
+SIEMENS-PLC-DI16,PLC Digital Input Module 16CH 24V DC,Siemens,PLC,1,22400
+DELTA-VFD-5HP,3-Phase VFD Drive 5HP 415V,Delta,VFD_DRIVE,2,18500
+NOK-SEAL-25-40-7,Rotary Shaft Oil Seal 25x40x7 NBR,NOK,OTHER,12,180
+OMRON-PROX-M12,Inductive Proximity Sensor M12 NPN,Omron,PROXIMITY_SENSOR,5,1150
+FESTO-SOL-24V,5/2 Way Solenoid Valve 24V DC,Festo,SOLENOID_VALVE,3,3400

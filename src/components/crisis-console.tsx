@@ -11,6 +11,7 @@ import { apiClient } from "@/lib/api";
 import {
   FACTORY_A,
   activeCrisisFor,
+  estimateEtaMinutes,
   unitDistanceKm,
 } from "@/lib/demo-data";
 import { readWorkflowState } from "@/lib/workflow-state";
@@ -49,6 +50,11 @@ export function CrisisConsole({
   const [selectedBounty, setSelectedBounty] = useState(218);
   const [selectedMrp, setSelectedMrp] = useState(1450);
   const [selectedLenderUnitId, setSelectedLenderUnitId] = useState<string | undefined>(undefined);
+  const [pingedUnitIds, setPingedUnitIds] = useState<string[]>([]);
+  const [confirmedUnitId, setConfirmedUnitId] = useState<string | undefined>(undefined);
+  const [routeMetaByUnit, setRouteMetaByUnit] = useState<
+    Record<string, { etaMinutes: number; tier: 1 | 2 | 3 }>
+  >({});
   const [lastPingId, setLastPingId] = useState<string | undefined>(undefined);
   const [activeSwapId, setActiveSwapId] = useState<string>("SWAP-4471");
   const [liveUnits, setLiveUnits] = useState<Unit[]>(units);
@@ -85,6 +91,8 @@ export function CrisisConsole({
     const handle = apiClient.subscribe((event) => {
       setEvents((current) => [event, ...current].slice(0, 6));
       if (isUptimeEvent(event) && event.type === "inventory.updated") {
+        setConfirmedUnitId(event.payload.unitId);
+        setSelectedLenderUnitId(event.payload.unitId);
         setConfirmation({
           unitId: event.payload.unitId,
           unitName:
@@ -93,6 +101,13 @@ export function CrisisConsole({
           photoUrl: "",
           at: event.at,
         });
+      } else if (isUptimeEvent(event) && event.type === "unit.ping") {
+        const pingUnitId = event.payload.unit?.id ?? event.payload.ping?.unitId;
+        if (pingUnitId) {
+          setPingedUnitIds((current) =>
+            current.includes(pingUnitId) ? current : [...current, pingUnitId],
+          );
+        }
       }
     });
     return () => handle.unsubscribe();
@@ -103,16 +118,23 @@ export function CrisisConsole({
     () =>
       liveUnits
         .filter((unit) => unit.location)
-        .map((unit) => ({
-          id: unit.id,
-          name: unit.name,
-          status: unit.status,
-          location: unit.location!,
-          distanceKm: unitDistanceKm(unit),
-        })),
-    [liveUnits],
+        .map((unit) => {
+          const distanceKm = unitDistanceKm(unit);
+          const meta = routeMetaByUnit[unit.id];
+          return {
+            id: unit.id,
+            name: unit.name,
+            status: unit.status,
+            location: unit.location!,
+            distanceKm,
+            etaMinutes: meta?.etaMinutes ?? estimateEtaMinutes(distanceKm),
+            tier: meta?.tier,
+          };
+        }),
+    [liveUnits, routeMetaByUnit],
   );
-  const radarActive = events.some((event) => event.type === "unit.ping");
+  const radarActive =
+    pingedUnitIds.length > 0 || events.some((event) => event.type === "unit.ping");
 
   return (
     <div className="space-y-6">
@@ -125,8 +147,17 @@ export function CrisisConsole({
       <section className="panel p-4 sm:p-6">
         <AiCrisisSearch
           hourlyDowntimeCostInr={hourlyCost}
+          selectedUnitId={selectedLenderUnitId}
           onSearchResult={(result) => {
             setActiveCrisisId(result.crisis.id);
+            const nextMeta: Record<string, { etaMinutes: number; tier: 1 | 2 | 3 }> = {};
+            for (const opt of result.options) {
+              nextMeta[opt.unit.id] = {
+                etaMinutes: opt.etaMinutes,
+                tier: opt.tier,
+              };
+            }
+            setRouteMetaByUnit(nextMeta);
             if (result.options[0]) {
               setSelectedSku(result.options[0].matchedSku);
               setSelectedPartName(result.options[0].partName);
@@ -143,6 +174,10 @@ export function CrisisConsole({
             setSelectedBounty(opt.bountyInr);
             setSelectedMrp(opt.partCostInr);
             setSelectedLenderUnitId(opt.unitId);
+            setRouteMetaByUnit((current) => ({
+              ...current,
+              [opt.unitId]: { etaMinutes: opt.etaMinutes, tier: opt.tier },
+            }));
           }}
         />
       </section>
@@ -150,27 +185,72 @@ export function CrisisConsole({
       <section className="panel p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-5">
           <h2 className="panel-title">Hingna / Butibori MIDC radar</h2>
-          <span
-            className={`status-pill ${radarActive ? "border-accent animate-pulse" : "border-edge"}`}
-          >
-            {radarActive ? "PING ACTIVE" : "IDLE"}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {confirmedUnitId ? (
+              <span className="status-pill border-success">LENDER CONFIRMED</span>
+            ) : null}
+            <span
+              className={`status-pill ${radarActive ? "border-accent animate-pulse" : "border-edge"}`}
+            >
+              {radarActive ? "PING ACTIVE" : "IDLE"}
+            </span>
+          </div>
         </div>
         <RadarMap
           factory={FACTORY_A}
           units={radarUnits}
           radarActive={radarActive}
+          selectedUnitId={selectedLenderUnitId}
+          pingedUnitIds={pingedUnitIds}
+          confirmedUnitId={confirmedUnitId}
+          onSelectUnit={(unitId) => {
+            setSelectedLenderUnitId(unitId);
+          }}
         />
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
-          {radarUnits.slice(0, 9).map((unit) => (
-            <div
-              key={unit.id}
-              className="soft-card flex min-w-0 items-center justify-between gap-3 px-3 py-2 text-[11px]"
-            >
-              <span className="truncate text-ink-soft">{unit.name}</span>
-              <span className="value shrink-0">{unit.distanceKm.toFixed(1)} km</span>
-            </div>
-          ))}
+          {radarUnits.slice(0, 9).map((unit) => {
+            const isSelected = unit.id === selectedLenderUnitId;
+            const isConfirmed = unit.id === confirmedUnitId;
+            const isPinged = pingedUnitIds.includes(unit.id);
+            return (
+              <button
+                key={unit.id}
+                type="button"
+                onClick={() => setSelectedLenderUnitId(unit.id)}
+                className={`soft-card flex min-w-0 items-center justify-between gap-3 px-3 py-2 text-left text-[11px] transition ${
+                  isConfirmed
+                    ? "border-success bg-success-soft/70 ring-1 ring-success/40"
+                    : isSelected
+                      ? "border-accent bg-forest-pale/60 ring-1 ring-accent/35"
+                      : isPinged
+                        ? "border-warning bg-warning-soft/50"
+                        : "soft-card-hover"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      isConfirmed
+                        ? "bg-emerald-600"
+                        : isSelected
+                          ? "bg-blue-600"
+                          : isPinged
+                            ? "bg-amber-500"
+                            : unit.status === "ONLINE"
+                              ? "bg-success"
+                              : unit.status === "OFFLINE"
+                                ? "bg-danger"
+                                : "bg-purple"
+                    }`}
+                  />
+                  <span className="truncate font-medium text-ink-soft">{unit.name}</span>
+                </span>
+                <span className="value shrink-0 text-[11px]">
+                  {unit.etaMinutes}m · {unit.distanceKm.toFixed(1)} km
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -184,6 +264,9 @@ export function CrisisConsole({
           defaultTier={selectedTier}
           defaultBountyInr={selectedBounty}
           onPingBroadcast={(pings) => {
+            if (pings.length > 0) {
+              setPingedUnitIds(pings.map((ping) => ping.targetUnitId));
+            }
             if (pings[0]) {
               setLastPingId(pings[0].id);
               setSelectedLenderUnitId(pings[0].targetUnitId);
@@ -243,7 +326,18 @@ export function CrisisConsole({
           sku={selectedSku}
           partMrpInr={selectedMrp}
           tier={selectedTier}
-          onSwapChange={(swap) => setActiveSwapId(swap.id)}
+          onSwapChange={(swap) => {
+            setActiveSwapId(swap.id);
+            if (
+              swap.lenderUnitId &&
+              ["CONFIRMED", "ESCROW_LOCKED", "RGP_ISSUED", "RESTOCK_ORDERED", "COMPLETED"].includes(
+                swap.status,
+              )
+            ) {
+              setConfirmedUnitId(swap.lenderUnitId);
+              setSelectedLenderUnitId(swap.lenderUnitId);
+            }
+          }}
         />
       </section>
 

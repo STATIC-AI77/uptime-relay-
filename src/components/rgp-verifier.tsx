@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { RgpVerifyResponse } from "../../contract/types";
+import { PaymentStatusBadge } from "@/components/payment-status-badge";
 import { Field, Panel } from "@/components/ui";
 import { apiClient } from "@/lib/api";
+import { formatInr } from "@/lib/escrow";
 
 export function RgpVerifier({ token }: { token: string }) {
   const [loading, setLoading] = useState(true);
@@ -18,6 +20,22 @@ export function RgpVerifier({ token }: { token: string }) {
         if (!active) return;
         setResult(res);
         setError(null);
+        if (res.paymentStatus) {
+          apiClient.publish({
+            v: 1,
+            id: `evt-pay-${Date.now()}`,
+            type: "payment.updated",
+            at: new Date().toISOString(),
+            source: apiClient.isMock ? "mock" : "server",
+            payload: {
+              swapId: res.swap?.id ?? res.gatePass?.swapId ?? "",
+              rgpToken: token,
+              paymentStatus: res.paymentStatus,
+              razorpayPaymentId: res.razorpayPaymentId ?? null,
+              escrowBreakdown: res.escrowBreakdown,
+            },
+          });
+        }
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -56,12 +74,16 @@ export function RgpVerifier({ token }: { token: string }) {
 
   const verified = Boolean(result?.verified);
   const gp = result?.gatePass;
+  const paymentStatus = result?.paymentStatus;
+  const razorpayPaymentId = result?.razorpayPaymentId ?? null;
+  const breakdown = result?.escrowBreakdown;
+  const totalInr = breakdown?.totalInr ?? result?.swap?.escrowInr;
 
   return (
     <Panel title="Verification result">
       <div
         className={`soft-card border-2 px-5 py-7 text-center ${
-          verified ? "border-success" : "border-danger"
+          verified ? "border-success bg-success-soft/40" : "border-danger"
         }`}
       >
         <p
@@ -70,13 +92,73 @@ export function RgpVerifier({ token }: { token: string }) {
           }`}
         >
           {verified
-            ? "Verified — Cleared for MIDC Exit"
+            ? "VERIFIED — CLEARED FOR MIDC EXIT"
             : "Invalid or Unknown RGP Token"}
         </p>
         {!verified && result?.message ? (
           <p className="mt-2 text-xs text-ink-soft">{result.message}</p>
         ) : null}
+        {verified && paymentStatus ? (
+          <div className="mt-4 flex flex-col items-center gap-2">
+            <PaymentStatusBadge status={paymentStatus} paymentId={razorpayPaymentId} />
+            {paymentStatus === "CAPTURED" && typeof totalInr === "number" ? (
+              <p className="text-sm font-bold text-success">
+                Razorpay Escrow Captured: {formatInr(totalInr)}
+              </p>
+            ) : paymentStatus === "AUTHORIZED" && typeof totalInr === "number" ? (
+              <p className="text-xs font-semibold text-amber-800">
+                Razorpay Escrow Authorized: {formatInr(totalInr)}
+              </p>
+            ) : paymentStatus === "SIMULATED" && typeof totalInr === "number" ? (
+              <p className="text-xs font-semibold text-slate-700">
+                Escrow Locked (Demo Mode): {formatInr(totalInr)}
+              </p>
+            ) : null}
+            {razorpayPaymentId ? (
+              <p className="font-mono text-[11px] text-ink-soft">
+                Payment ID: {razorpayPaymentId}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
+
+      {verified && breakdown ? (
+        <div className="soft-card mt-5 space-y-2 p-4 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="label text-forest-deep">3-Way Settlement Split</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] ${
+                paymentStatus === "CAPTURED"
+                  ? "bg-success-soft text-success"
+                  : "bg-amber-50 text-amber-800"
+              }`}
+            >
+              {paymentStatus === "CAPTURED" ? "Dispatched" : "Queued"}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-ink-soft">
+              {breakdown.swapMode === "DIRECT_BUY" ? "Dealer Quoted Price" : "Part MRP → Auto-Restock PO"}
+            </span>
+            <span className="font-mono font-medium text-ink">{formatInr(breakdown.partMrpInr)}</span>
+          </div>
+          {breakdown.swapMode !== "DIRECT_BUY" ? (
+            <div className="flex items-center justify-between">
+              <span className="text-ink-soft">15% Urgency Bounty → Lender</span>
+              <span className="font-mono font-medium text-ink">{formatInr(breakdown.bountyInr)}</span>
+            </div>
+          ) : null}
+          <div className="flex items-center justify-between">
+            <span className="text-ink-soft">2% Platform Fee → UptimeRelay</span>
+            <span className="font-mono font-medium text-ink">{formatInr(breakdown.platformFeeInr)}</span>
+          </div>
+          <div className="flex items-center justify-between border-t border-edge pt-2 font-semibold text-ink">
+            <span>Total Escrow</span>
+            <span className="font-mono text-forest-deep">{formatInr(breakdown.totalInr)}</span>
+          </div>
+        </div>
+      ) : null}
 
       {verified && gp ? (
         <div className="mt-6">

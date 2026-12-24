@@ -19,7 +19,7 @@ export const mockUnits: Unit[] = [
     name: "North Clinic",
     status: "ONLINE",
     lastPingAt: iso(-12_000),
-    location: { lat: 40.7128, lng: -74.006 },
+    location: { lat: 21.112, lng: 79.049 },
     storekeeperName: "Dana Reed",
     supplies: [
       {
@@ -43,7 +43,7 @@ export const mockUnits: Unit[] = [
     name: "South Depot",
     status: "DEGRADED",
     lastPingAt: iso(-95_000),
-    location: { lat: 40.68, lng: -73.98 },
+    location: { lat: 21.1185, lng: 79.026 },
     storekeeperName: "Miguel Santos",
     supplies: [
       {
@@ -60,8 +60,60 @@ export const mockUnits: Unit[] = [
     name: "East Field Station",
     status: "OFFLINE",
     lastPingAt: iso(-1_800_000),
+    location: { lat: 21.1065, lng: 79.0085 },
     storekeeperName: "Ada Okafor",
     supplies: [],
+  },
+  {
+    id: "unit-wadi-04",
+    name: "Wadi Industrial Strip",
+    status: "ONLINE",
+    lastPingAt: iso(-45_000),
+    location: { lat: 21.138, lng: 79.018 },
+    storekeeperName: "Rohan Deshmukh",
+    supplies: [
+      {
+        sku: "BRG-6205ZZ",
+        name: "Deep groove ball bearing 6205-ZZ",
+        quantity: 10,
+        unit: "pcs",
+        updatedAt: iso(-1_800_000),
+      },
+    ],
+  },
+  {
+    id: "unit-mihan-05",
+    name: "MIHAN Cargo / SEZ Gate",
+    status: "ONLINE",
+    lastPingAt: iso(-30_000),
+    location: { lat: 21.062, lng: 79.051 },
+    storekeeperName: "Sneha Kulkarni",
+    supplies: [
+      {
+        sku: "SEAL-25-40-7",
+        name: "Rotary shaft seal 25x40x7",
+        quantity: 14,
+        unit: "pcs",
+        updatedAt: iso(-2_400_000),
+      },
+    ],
+  },
+  {
+    id: "unit-sitabuldi-06",
+    name: "Sitabuldi Hardware Hub",
+    status: "ONLINE",
+    lastPingAt: iso(-18_000),
+    location: { lat: 21.1415, lng: 79.0825 },
+    storekeeperName: "Amit Joshi",
+    supplies: [
+      {
+        sku: "SKF-6205-2RS",
+        name: "Deep Groove Ball Bearing 6205-2RS",
+        quantity: 6,
+        unit: "pcs",
+        updatedAt: iso(-900_000),
+      },
+    ],
   },
 ];
 

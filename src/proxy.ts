@@ -22,6 +22,12 @@ function copyCookies(source: NextResponse, target: NextResponse): NextResponse {
 }
 
 export async function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname.includes("//")) {
+    const cleanUrl = request.nextUrl.clone();
+    cleanUrl.pathname = request.nextUrl.pathname.replace(/\/{2,}/g, "/");
+    return NextResponse.redirect(cleanUrl, 308);
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 

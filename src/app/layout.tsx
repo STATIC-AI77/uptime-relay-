@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Geist_Mono, Inter, Manrope } from "next/font/google";
 import Link from "next/link";
@@ -31,13 +32,12 @@ export const metadata: Metadata = {
 
 const NAV = [
   { href: "/crisis", label: "Crisis" },
-  { href: "/storekeeper/unit-north-01", label: "Storekeeper" },
-  { href: "/ingest", label: "Ingest" },
-  { href: "/rgp/RGP-DEMO-7F3A", label: "RGP" },
-  { href: "/immunity", label: "Immunity" },
   { href: "/marketplace", label: "Marketplace" },
+  { href: "/billings", label: "Billings" },
+  { href: "/storekeeper/unit-north-01", label: "Storekeeper" },
+  { href: "/immunity", label: "Immunity" },
+  { href: "/ingest", label: "Ingest" },
   { href: "/org", label: "Org" },
-  { href: "/deck", label: "Deck" },
 ];
 
 export default function RootLayout({
@@ -54,18 +54,20 @@ export default function RootLayout({
         <ToastProvider>
           <OrgProvider>
             <div className="flex min-h-screen flex-col">
-            <header className="sticky top-0 z-[1000] border-b border-edge bg-paper-bright/88 backdrop-blur-xl">
-              <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 sm:gap-x-4 sm:gap-y-2.5 sm:px-6 sm:py-3 lg:flex-nowrap lg:px-8">
-                <Link href="/" className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <header className="sticky top-0 z-[1000] border-b border-[#e5e1d8] bg-white/95 backdrop-blur-sm">
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6 lg:flex-nowrap lg:px-8">
+                <Link href="/" className="flex shrink-0 items-center gap-2">
                   <span className="brand-mark" aria-hidden="true">
                     UR
                   </span>
                   <span className="brand-wordmark">
-                    UPTIME<span className="text-forest-main">RELAY</span>
+                    Uptime<span className="text-forest-main">Relay</span>
                   </span>
                 </Link>
                 <div className="order-3 w-full min-w-0 lg:order-2 lg:w-auto lg:flex-1 lg:px-2">
-                  <NavLinks items={NAV} />
+                  <Suspense fallback={<div className="h-8" aria-hidden="true" />}>
+                    <NavLinks items={NAV} />
+                  </Suspense>
                 </div>
                 <div className="order-2 ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-3">
                   <AuthButton />
@@ -75,19 +77,23 @@ export default function RootLayout({
             <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-5 sm:px-6 sm:py-8 lg:px-8">
               {children}
             </main>
-            <footer className="border-t border-edge/80 bg-paper/70">
-              <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-4 text-[11px] text-muted sm:gap-3 sm:px-6 sm:py-5 lg:px-8">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-forest-main" aria-hidden="true" />
-                  <span className="font-display font-bold uppercase tracking-[0.14em] text-forest-deep">
+            <footer className="border-t border-[#e5e1d8] bg-white">
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-muted sm:px-6 lg:px-8">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="font-display font-semibold text-forest-deep">
                     UptimeRelay
                   </span>
-                  <span className="hidden text-edge-strong sm:inline">·</span>
-                  <span className="text-[10px] sm:text-[11px]">Hingna / Butibori MIDC industrial relay network</span>
+                  <span className="text-[#d7d1c4]">·</span>
+                  <span>Hingna / Butibori MIDC spare-parts relay</span>
                 </div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.12em]">
-                  Junction console
-                </span>
+                <div className="flex items-center gap-4">
+                  <Link href="/rgp/RGP-DEMO-7F3A" className="hover:text-forest-deep">
+                    Gate pass demo
+                  </Link>
+                  <Link href="/deck" className="hover:text-forest-deep">
+                    Deck
+                  </Link>
+                </div>
               </div>
             </footer>
             <DemoReset />

@@ -29,6 +29,18 @@ export type SwapLifecycleStatus =
 
 export type PingResponseStatus = "YES_IN_STOCK" | "UNAVAILABLE";
 
+export type EscrowPaymentStatus = "PENDING" | "AUTHORIZED" | "CAPTURED" | "SIMULATED";
+
+export type EscrowSwapMode = "BORROW_REPLACE" | "DIRECT_BUY";
+
+export interface EscrowBreakdown {
+  partMrpInr: number;
+  bountyInr: number;
+  platformFeeInr: number;
+  totalInr: number;
+  swapMode: EscrowSwapMode;
+}
+
 export interface GeoPoint {
   lat: number;
   lng: number;
@@ -45,6 +57,7 @@ export interface Unit {
   type?: string;
   zone?: string;
   gstin?: string;
+  phone?: string;
   trustScore?: number;
 }
 
@@ -194,6 +207,9 @@ export interface RgpVerifyResponse {
     borrowerUnitId?: string;
     lenderUnitId?: string;
   };
+  paymentStatus?: EscrowPaymentStatus;
+  razorpayPaymentId?: string | null;
+  escrowBreakdown?: EscrowBreakdown;
   [key: string]: unknown;
 }
 
@@ -371,6 +387,31 @@ export interface SwapResponse {
   [key: string]: unknown;
 }
 
+export interface CreatePaymentOrderResponse {
+  mode: "RAZORPAY" | "SIMULATED";
+  orderId: string | null;
+  amountPaise: number;
+  currency: "INR";
+  keyId: string | null;
+  escrowBreakdown: EscrowBreakdown;
+}
+
+export type VerifyPaymentRequest =
+  | {
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+    }
+  | {
+      simulate: true;
+    };
+
+export interface VerifyPaymentResponse {
+  swap: MarketplaceSwap;
+  rgp: GenerateRgpResponse["gatePass"];
+  paymentStatus: EscrowPaymentStatus;
+  escrowBreakdown: EscrowBreakdown;
+}
+
 export interface GenerateRgpResponse {
   gatePass: Partial<RgpToken> & {
     token: string;
@@ -516,6 +557,7 @@ export interface OrgUpdateRequest {
   zone?: ClusterZone;
   type?: string;
   gstin?: string;
+  phone?: string;
 }
 
 export interface OrgEnsureResponse {
@@ -614,6 +656,10 @@ export interface MarketplaceSwap {
   escrowInr: number;
   tier: number;
   createdAt: string;
+  razorpayOrderId?: string | null;
+  razorpayPaymentId?: string | null;
+  paymentStatus?: EscrowPaymentStatus;
+  escrowBreakdown?: EscrowBreakdown;
 }
 
 export interface OrderPartResponse {
@@ -639,4 +685,56 @@ export interface VerifyRgpReturnResponse {
     id: string;
     status: string;
   };
+}
+
+export type BillingDirection = "BOUGHT" | "SOLD" | "BORROWED" | "LENT";
+
+export interface BillingParty {
+  unitId: string;
+  name: string;
+  gstin?: string | null;
+  zone?: string | null;
+}
+
+export interface BillingTransaction {
+  id: string;
+  invoiceNumber: string;
+  swapId: string;
+  rgpToken?: string | null;
+  sku: string;
+  partName: string;
+  quantity: number;
+  direction: BillingDirection;
+  swapStatus: SwapLifecycleStatus | string;
+  paymentStatus: EscrowPaymentStatus;
+  razorpayOrderId?: string | null;
+  razorpayPaymentId?: string | null;
+  escrowBreakdown: EscrowBreakdown;
+  buyer: BillingParty;
+  seller: BillingParty;
+  createdAt: string;
+  authorizedAt?: string | null;
+  capturedAt?: string | null;
+  settledAt?: string | null;
+}
+
+export interface BillingSummary {
+  totalCount: number;
+  pendingCount: number;
+  authorizedCount: number;
+  capturedCount: number;
+  simulatedCount: number;
+  totalSpentInr: number;
+  escrowHeldInr: number;
+  pendingAmountInr: number;
+  settledAmountInr: number;
+}
+
+export interface BillingListResponse {
+  transactions: BillingTransaction[];
+  summary: BillingSummary;
+}
+
+export interface BillingDetailResponse {
+  transaction: BillingTransaction;
 }

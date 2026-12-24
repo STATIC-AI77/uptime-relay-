@@ -68,10 +68,12 @@ function tierLabel(tier: number): string {
 
 export function AiCrisisSearch({
   hourlyDowntimeCostInr = 25000,
+  selectedUnitId,
   onSearchResult,
   onSelectOption,
 }: {
   hourlyDowntimeCostInr?: number;
+  selectedUnitId?: string;
   onSearchResult?: (response: CrisisSearchResponse) => void;
   onSelectOption?: (option: {
     sku: string;
@@ -80,6 +82,7 @@ export function AiCrisisSearch({
     bountyInr: number;
     partCostInr: number;
     unitId: string;
+    etaMinutes: number;
   }) => void;
 }) {
   const { notify } = useToast();
@@ -348,17 +351,37 @@ export function AiCrisisSearch({
             Query a part SKU/name such as &ldquo;6205 bearing&rdquo;, &ldquo;V-belt&rdquo;, or &ldquo;sensor&rdquo;, or attach a nameplate photo, then click &ldquo;Identify &amp; Search&rdquo;.
           </p>
         ) : (
-          cards.map((card) => (
+          cards.map((card) => {
+            const isSelected = Boolean(selectedUnitId && card.unitId === selectedUnitId);
+            return (
             <article
               key={card.key}
-              className="soft-card soft-card-hover flex flex-col p-4"
+              onClick={() => {
+                if (!onSelectOption) return;
+                onSelectOption({
+                  sku: card.sku,
+                  partName: card.name,
+                  tier: card.tier,
+                  bountyInr: card.bountyInr,
+                  partCostInr: card.partCostInr,
+                  unitId: card.unitId,
+                  etaMinutes: card.etaMinutes,
+                });
+              }}
+              className={`soft-card soft-card-hover flex flex-col p-4 ${
+                onSelectOption ? "cursor-pointer" : ""
+              } ${
+                isSelected
+                  ? "border-accent bg-forest-pale/35 ring-2 ring-accent/30"
+                  : ""
+              }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className={`${tierBadgeClass(card.tierLabel)} max-w-full whitespace-normal leading-tight`}>
                   {card.tierLabel}
                 </span>
                 <span className="font-mono text-[10px] font-semibold text-muted">
-                  {card.confidence}%
+                  {isSelected ? "ON MAP · " : ""}{card.confidence}%
                 </span>
               </div>
               <h3 className="mt-4 text-sm font-bold text-ink">{card.name}</h3>
@@ -392,7 +415,8 @@ export function AiCrisisSearch({
               {onSelectOption ? (
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(event) => {
+                    event.stopPropagation();
                     onSelectOption({
                       sku: card.sku,
                       partName: card.name,
@@ -400,16 +424,18 @@ export function AiCrisisSearch({
                       bountyInr: card.bountyInr,
                       partCostInr: card.partCostInr,
                       unitId: card.unitId,
+                      etaMinutes: card.etaMinutes,
                     });
                     notify(`Selected ${card.sku} for ping routing`);
                   }}
-                  className="secondary-button mt-3 w-full py-2 text-[10px]"
+                  className={`${isSelected ? "primary-button" : "secondary-button"} mt-3 w-full py-2 text-[10px]`}
                 >
-                  Use for smart ping
+                  {isSelected ? "Selected on radar map" : "Use for smart ping"}
                 </button>
               ) : null}
             </article>
-          ))
+            );
+          })
         )}
       </div>
     </div>

@@ -278,6 +278,11 @@ export function unitDistanceKm(unit: Unit): number {
   return unit.location ? haversineKm(FACTORY_A.location, unit.location) : 0;
 }
 
+export function estimateEtaMinutes(distanceKm: number): number {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) return 0;
+  return Math.max(8, Math.round(distanceKm * 4 + 6));
+}
+
 export function activeCrisisFor(unitId: string, crises: Crisis[]): Crisis | undefined {
   return crises.find(
     (crisis) => crisis.status === "ACTIVE" && crisis.affectedUnitIds.includes(unitId),

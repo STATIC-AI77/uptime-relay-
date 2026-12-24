@@ -1,64 +1,135 @@
 import Link from "next/link";
 import { DevTriggerPanel } from "@/components/dev-trigger-panel";
-import { Panel } from "@/components/ui";
 import { apiClient } from "@/lib/api";
 
-export default function HomePage() {
-  const routes = [
-    { href: "/crisis", label: "Crisis board", note: "Live severity + affected units" },
-    { href: "/storekeeper/unit-north-01", label: "Storekeeper", note: "Unit inventory + ping log" },
-    { href: "/ingest", label: "Ingest", note: "Simulate agent reports" },
-    { href: "/rgp/RGP-DEMO-7F3A", label: "Relief goods pass", note: "Redeem token check" },
-    { href: "/immunity", label: "Immunity", note: "Resilience scoring" },
-    { href: "/marketplace", label: "Marketplace", note: "List, browse, and book parts" },
-    { href: "/org", label: "Organization", note: "Manage profile, zone & listings" },
-    { href: "/deck", label: "Pitch deck", note: "Problem, economics, and architecture" },
-  ];
+const WORKFLOWS = [
+  {
+    href: "/crisis",
+    title: "Crisis Console",
+    description:
+      "Search for a breakdown spare, ping nearby MIDC factories, lock escrow, and issue a gate pass.",
+  },
+  {
+    href: "/marketplace",
+    title: "Marketplace",
+    description:
+      "List surplus machine parts with photos, browse stock from other plants, and book directly.",
+  },
+  {
+    href: "/billings",
+    title: "Billings & Invoices",
+    description:
+      "Review pending escrows, authorized holds, and settled purchases. Click any record for its GST-style invoice.",
+  },
+  {
+    href: "/storekeeper/unit-north-01",
+    title: "Storekeeper Console",
+    description:
+      "Respond to incoming part pings, confirm shelf stock, and manage unit inventory.",
+  },
+  {
+    href: "/rgp/RGP-DEMO-7F3A",
+    title: "Returnable Gate Pass (RGP)",
+    description:
+      "Preview a GST-style QR gate pass and test the gate security verification flow.",
+  },
+  {
+    href: "/immunity",
+    title: "Cluster Immunity",
+    description:
+      "See shared spare pools, risk recommendations, and unit trust scores across MIDC zones.",
+  },
+];
 
+export default function HomePage() {
   return (
-    <div className="space-y-6">
-      <div className="hero-panel px-5 py-7 sm:px-9 sm:py-11">
-        <div className="relative z-10">
-          <p className="inline-flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.2em] text-paper-bright/80">
-            <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-purple" aria-hidden="true" />
-            Mock-first relay console
-          </p>
-          <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-paper-bright sm:text-5xl">
-            UptimeRelay
-          </h1>
-          <div className="mt-5 inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-paper-bright/20 bg-paper-bright/10 px-3.5 py-1.5 text-[10px] font-medium tracking-[0.04em] text-paper-bright/90 backdrop-blur-sm sm:rounded-full sm:text-[11px] sm:tracking-[0.06em]">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lavender" aria-hidden="true" />
-            <span className="break-all sm:break-normal">
-              Data mode:{" "}
-              {apiClient.isMock
-                ? "MOCK FIXTURES + BROADCASTCHANNEL"
-                : `LIVE REST · ${apiClient.apiOrigin}`}
-            </span>
+    <div className="space-y-8">
+      <section className="hero-panel px-6 py-8 sm:px-9 sm:py-10">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
+              Find and move critical factory spares in minutes.
+            </h1>
+            <p className="mt-2.5 text-sm leading-6 text-white/75 sm:text-[15px]">
+              Locate matching parts across Hingna and Butibori MIDC, hold payment safely in escrow via Razorpay, and release stock with a scannable QR Returnable Gate Pass.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            <Link
+              href="/crisis"
+              className="inline-flex items-center justify-center rounded-lg bg-white px-4 py-2.5 text-xs font-semibold text-forest-deep transition hover:bg-[#f0eee8]"
+            >
+              Open Crisis Console
+            </Link>
+            <Link
+              href="/marketplace"
+              className="inline-flex items-center justify-center rounded-lg border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+            >
+              Browse Marketplace
+            </Link>
           </div>
         </div>
-      </div>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="Routes">
-          <div className="space-y-2.5">
-            {routes.map((route) => (
-              <Link
-                key={route.href}
-                href={route.href}
-                className="route-card group flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3"
-              >
-                <span className="text-sm font-semibold text-ink">{route.label}</span>
-                <span className="flex items-center gap-2 text-[10px] uppercase tracking-[0.12em] text-muted">
-                  <span>{route.note}</span>
-                  <span className="text-forest-main transition-transform group-hover:translate-x-0.5" aria-hidden="true">
-                    →
-                  </span>
+      </section>
+
+      <section>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-forest-deep">Workspace</h2>
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#e5e1d8] bg-white px-2.5 py-1 text-[11px] font-medium text-muted">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                apiClient.isMock ? "bg-amber-500" : "bg-success"
+              }`}
+              aria-hidden="true"
+            />
+            {apiClient.isMock ? "Mock mode" : "Live API"}
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {WORKFLOWS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="group flex flex-col justify-between rounded-xl border border-[#e5e1d8] bg-white p-5 transition hover:border-forest-soft hover:bg-[#faf9f6]"
+            >
+              <div>
+                <h3 className="text-sm font-semibold text-ink">{item.title}</h3>
+                <p className="mt-1.5 text-xs leading-5 text-muted">
+                  {item.description}
+                </p>
+              </div>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-forest-main group-hover:text-forest-deep">
+                Open
+                <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">
+                  →
                 </span>
-              </Link>
-            ))}
-          </div>
-        </Panel>
-        <DevTriggerPanel />
-      </div>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span>More:</span>
+        <Link href="/ingest" className="rounded-md border border-[#e5e1d8] bg-white px-2.5 py-1 font-medium text-ink-soft hover:border-forest-soft hover:text-forest-deep">
+          Inventory Ingest
+        </Link>
+        <Link href="/org" className="rounded-md border border-[#e5e1d8] bg-white px-2.5 py-1 font-medium text-ink-soft hover:border-forest-soft hover:text-forest-deep">
+          Organization Settings
+        </Link>
+        <Link href="/deck" className="rounded-md border border-[#e5e1d8] bg-white px-2.5 py-1 font-medium text-ink-soft hover:border-forest-soft hover:text-forest-deep">
+          Pitch Deck
+        </Link>
+      </section>
+
+      <details className="rounded-xl border border-[#e5e1d8] bg-white">
+        <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-muted hover:text-forest-deep">
+          Developer tools &amp; event simulator
+        </summary>
+        <div className="border-t border-[#ece8df] p-4">
+          <DevTriggerPanel />
+        </div>
+      </details>
     </div>
   );
 }

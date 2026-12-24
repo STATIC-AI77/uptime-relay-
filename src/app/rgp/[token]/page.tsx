@@ -1,6 +1,8 @@
+import { PaymentStatusBadge } from "@/components/payment-status-badge";
 import { ReturnVerification } from "@/components/return-verification";
 import { Field, PageHeader, Panel, StatusPill } from "@/components/ui";
 import { apiClient } from "@/lib/api";
+import { formatInr } from "@/lib/escrow";
 import { dataUrlFor } from "@/lib/qr";
 
 export function generateStaticParams() {
@@ -18,7 +20,9 @@ export default async function RgpPage({
     apiClient.verifyRgp(token).catch(() => null),
   ]);
   const gp = verifyResult?.gatePass;
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://junction-omega.vercel.app";
+  const baseUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://junction-omega.vercel.app"
+  ).replace(/\/+$/, "");
   const qr = await dataUrlFor(`${baseUrl}/rgp/verify/${pass.token}`);
   const item = pass.authorizedItems[0];
   return (
@@ -37,6 +41,23 @@ export default async function RgpPage({
           <div className="grid gap-6 sm:grid-cols-2">
             <div>
               <Field label="Status" value={<StatusPill status={pass.status} />} />
+              {verifyResult?.paymentStatus ? (
+                <Field
+                  label="Escrow"
+                  value={
+                    <PaymentStatusBadge
+                      status={verifyResult.paymentStatus}
+                      paymentId={verifyResult.razorpayPaymentId}
+                    />
+                  }
+                />
+              ) : null}
+              {verifyResult?.escrowBreakdown ? (
+                <Field
+                  label="Escrow total"
+                  value={formatInr(verifyResult.escrowBreakdown.totalInr)}
+                />
+              ) : null}
               <Field label="Swap ID" value={gp?.swapId ?? verifyResult?.swap?.id ?? "—"} />
               <Field label="Part SKU" value={gp?.sku ?? item?.sku ?? "—"} />
               <Field label="Part" value={gp?.partName ?? item?.name ?? "—"} />

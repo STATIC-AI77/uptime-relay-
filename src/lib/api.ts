@@ -5,6 +5,10 @@ import {
 } from "../../contract/events";
 import type {
   ApproveEquivalentResponse,
+  BillingDetailResponse,
+  BillingListResponse,
+  BillingSummary,
+  BillingTransaction,
   BroadcastPingRequest,
   BroadcastPingResponse,
   ClusterImmunityResponse,
@@ -13,6 +17,7 @@ import type {
   CreateClusterPoolInput,
   CreateInventoryInput,
   CreateInventoryResponse,
+  CreatePaymentOrderResponse,
   UpdateInventoryInput,
   CreateSwapRequest,
   CrisisListResponse,
@@ -20,6 +25,8 @@ import type {
   CrisisSearchResponse,
   CrisisSearchUnit,
   EquivalentSuggestionsResponse,
+  EscrowBreakdown,
+  EscrowPaymentStatus,
   GenerateRgpResponse,
   HealthResponse,
   ImmunityRecord,
@@ -50,13 +57,19 @@ import type {
   Unit,
   UploadShelfPhotoRequest,
   UploadShelfPhotoResponse,
+  VerifyPaymentRequest,
+  VerifyPaymentResponse,
   VerifyRgpReturnRequest,
   VerifyRgpReturnResponse,
 } from "../../contract/types";
+import { computeEscrowBreakdown } from "./escrow";
 import {
   EXTRACTED_STOCK,
+  FACTORY_A,
   RESCUE_RESULTS,
   TRUST_SCORES,
+  estimateEtaMinutes,
+  haversineKm,
   matchCatalog,
 } from "./demo-data";
 import {
@@ -101,6 +114,11 @@ export interface InventoryListParams {
   unitId?: string;
   category?: string;
   excludeUnitId?: string;
+}
+
+export interface BillingListParams {
+  unitId?: string;
+  status?: EscrowPaymentStatus;
 }
 
 export class RelayApiError extends Error {
@@ -369,6 +387,7 @@ function normalizeUnit(orgRaw: Record<string, unknown>): Unit {
     type: typeof orgRaw.type === "string" ? orgRaw.type : undefined,
     zone: typeof orgRaw.zone === "string" ? orgRaw.zone : undefined,
     gstin: typeof orgRaw.gstin === "string" ? orgRaw.gstin : undefined,
+    phone: typeof orgRaw.phone === "string" ? orgRaw.phone : undefined,
     trustScore: typeof orgRaw.trustScore === "number" ? orgRaw.trustScore : undefined,
   };
 }
@@ -424,16 +443,16 @@ const SEARCH_UNITS: Record<string, CrisisSearchUnit> = {
     type: "DEALER",
     zone: "HINGNA_MIDC",
     lat: 21.112,
-    lng: 78.981,
+    lng: 79.049,
     trustScore: 94,
   },
   "unit-south-02": {
     id: "unit-south-02",
     name: "Butibori Depot",
     type: "DEALER",
-    zone: "BUTIBORI_MIDC",
-    lat: 21.098,
-    lng: 79.112,
+    zone: "HINGNA_MIDC",
+    lat: 21.1185,
+    lng: 79.026,
     trustScore: 88,
   },
   "unit-east-03": {
@@ -441,8 +460,8 @@ const SEARCH_UNITS: Record<string, CrisisSearchUnit> = {
     name: "Hingna Rewind Works",
     type: "FABRICATOR",
     zone: "HINGNA_MIDC",
-    lat: 21.121,
-    lng: 79.083,
+    lat: 21.1065,
+    lng: 79.0085,
     trustScore: 76,
   },
 };
@@ -483,6 +502,8 @@ export interface RelayClient {
   uploadShelfPhoto(input: UploadShelfPhotoRequest): Promise<UploadShelfPhotoResponse>;
   createSwap(input: CreateSwapRequest): Promise<SwapResponse>;
   transitionSwap(swapId: string, input: TransitionSwapRequest): Promise<SwapResponse>;
+  createPaymentOrder(swapId: string): Promise<CreatePaymentOrderResponse>;
+  verifyPayment(swapId: string, input: VerifyPaymentRequest): Promise<VerifyPaymentResponse>;
   generateRgp(swapId: string): Promise<GenerateRgpResponse>;
   suggestEquivalent(swapId: string): Promise<SuggestEquivalentResponse>;
   listEquivalentSuggestions(): Promise<EquivalentSuggestionsResponse>;
@@ -496,6 +517,8 @@ export interface RelayClient {
   updateInventory(itemId: string, input: UpdateInventoryInput): Promise<{ item: MarketplaceItem }>;
   deleteInventory(itemId: string): Promise<{ deleted: boolean }>;
   orderPart(input: OrderPartRequest): Promise<OrderPartResponse>;
+  listBillings(params?: BillingListParams): Promise<BillingListResponse>;
+  getBilling(id: string): Promise<BillingDetailResponse>;
   verifyRgpReturn(
     token: string,
     input: VerifyRgpReturnRequest,
@@ -503,6 +526,223 @@ export interface RelayClient {
   resetDemo(secret?: string): Promise<{ ok: boolean; resetAt?: string; message?: string }>;
   subscribe(handler: EventHandler): SubscribeHandle;
   publish(event: UptimeEvent): void;
+}
+
+const mockSwapStore = new Map<string, MarketplaceSwap>();
+const mockRgpToSwap = new Map<string, string>();
+
+const MOCK_BILLINGS: BillingTransaction[] = [
+  {
+    id: "txn-mock-1001",
+    invoiceNumber: "UR-INV-2026-1001",
+    swapId: "SWAP-4471",
+    rgpToken: "RGP-DEMO-7F3A",
+    sku: "SKF-6205-2RS",
+    partName: "Deep Groove Ball Bearing 6205-2RS",
+    quantity: 1,
+    direction: "BORROWED",
+    swapStatus: "COMPLETED",
+    paymentStatus: "CAPTURED",
+    razorpayOrderId: "order_Q1demo0001",
+    razorpayPaymentId: "pay_demo_7f3a_cap",
+    escrowBreakdown: computeEscrowBreakdown(1450, "BORROW_REPLACE"),
+    buyer: {
+      unitId: "unit-north-01",
+      name: "Nagpur Agro Industries",
+      gstin: "27AAACN1234F1Z5",
+      zone: "HINGNA_MIDC",
+    },
+    seller: {
+      unitId: "unit-south-02",
+      name: "Butibori Depot",
+      gstin: "27AAICB5678K1Z2",
+      zone: "BUTIBORI_MIDC",
+    },
+    createdAt: "2026-12-23T09:15:00.000Z",
+    authorizedAt: "2026-12-23T09:16:10.000Z",
+    capturedAt: "2026-12-23T09:42:05.000Z",
+    settledAt: "2026-12-23T09:42:05.000Z",
+  },
+  {
+    id: "txn-mock-1002",
+    invoiceNumber: "UR-INV-2026-1002",
+    swapId: "swp_demo_8820",
+    rgpToken: "RGP-MOCK-8820",
+    sku: "VFD-3P-5HP",
+    partName: "3-phase VFD 5HP",
+    quantity: 1,
+    direction: "BOUGHT",
+    swapStatus: "RGP_ISSUED",
+    paymentStatus: "AUTHORIZED",
+    razorpayOrderId: "order_Q1demo0002",
+    razorpayPaymentId: "pay_demo_8820_auth",
+    escrowBreakdown: computeEscrowBreakdown(18_500, "DIRECT_BUY"),
+    buyer: {
+      unitId: "unit-north-01",
+      name: "Nagpur Agro Industries",
+      gstin: "27AAACN1234F1Z5",
+      zone: "HINGNA_MIDC",
+    },
+    seller: {
+      unitId: "unit_maharashtra_forge",
+      name: "Maharashtra Forge",
+      gstin: "27AAECM4321P1Z8",
+      zone: "HINGNA_MIDC",
+    },
+    createdAt: "2026-12-24T08:10:00.000Z",
+    authorizedAt: "2026-12-24T08:11:30.000Z",
+    capturedAt: null,
+    settledAt: null,
+  },
+  {
+    id: "txn-mock-1003",
+    invoiceNumber: "UR-INV-2026-1003",
+    swapId: "swp_demo_9104",
+    rgpToken: null,
+    sku: "SEAL-25-40-7",
+    partName: "Rotary shaft seal 25x40x7",
+    quantity: 2,
+    direction: "BORROWED",
+    swapStatus: "CONFIRMED",
+    paymentStatus: "PENDING",
+    razorpayOrderId: null,
+    razorpayPaymentId: null,
+    escrowBreakdown: computeEscrowBreakdown(840, "BORROW_REPLACE"),
+    buyer: {
+      unitId: "unit-north-01",
+      name: "Nagpur Agro Industries",
+      gstin: "27AAACN1234F1Z5",
+      zone: "HINGNA_MIDC",
+    },
+    seller: {
+      unitId: "unit_hingna_cnc",
+      name: "Hingna Rewind Works",
+      gstin: "27AABCH8765R1Z9",
+      zone: "HINGNA_MIDC",
+    },
+    createdAt: "2026-12-24T13:20:00.000Z",
+    authorizedAt: null,
+    capturedAt: null,
+    settledAt: null,
+  },
+  {
+    id: "txn-mock-1004",
+    invoiceNumber: "UR-INV-2026-1004",
+    swapId: "swp_demo_7712",
+    rgpToken: "RGP-MOCK-7712",
+    sku: "PLC-DI-16",
+    partName: "PLC digital input module 16ch",
+    quantity: 1,
+    direction: "BOUGHT",
+    swapStatus: "RGP_ISSUED",
+    paymentStatus: "SIMULATED",
+    razorpayOrderId: null,
+    razorpayPaymentId: "pay_sim_7712",
+    escrowBreakdown: computeEscrowBreakdown(22_400, "DIRECT_BUY"),
+    buyer: {
+      unitId: "unit-north-01",
+      name: "Nagpur Agro Industries",
+      gstin: "27AAACN1234F1Z5",
+      zone: "HINGNA_MIDC",
+    },
+    seller: {
+      unitId: "unit_butibori_depot",
+      name: "Butibori Depot",
+      gstin: "27AAICB5678K1Z2",
+      zone: "BUTIBORI_MIDC",
+    },
+    createdAt: "2026-12-22T15:45:00.000Z",
+    authorizedAt: "2026-12-22T15:46:00.000Z",
+    capturedAt: null,
+    settledAt: null,
+  },
+];
+
+function buildBillingSummary(transactions: BillingTransaction[]): BillingSummary {
+  let pendingCount = 0;
+  let authorizedCount = 0;
+  let capturedCount = 0;
+  let simulatedCount = 0;
+  let escrowHeldInr = 0;
+  let pendingAmountInr = 0;
+  let settledAmountInr = 0;
+
+  for (const txn of transactions) {
+    const total = txn.escrowBreakdown.totalInr;
+    if (txn.paymentStatus === "PENDING") {
+      pendingCount += 1;
+      pendingAmountInr += total;
+    } else if (txn.paymentStatus === "AUTHORIZED") {
+      authorizedCount += 1;
+      escrowHeldInr += total;
+    } else if (txn.paymentStatus === "CAPTURED") {
+      capturedCount += 1;
+      settledAmountInr += total;
+    } else if (txn.paymentStatus === "SIMULATED") {
+      simulatedCount += 1;
+      escrowHeldInr += total;
+    }
+  }
+
+  return {
+    totalCount: transactions.length,
+    pendingCount,
+    authorizedCount,
+    capturedCount,
+    simulatedCount,
+    totalSpentInr: settledAmountInr + escrowHeldInr,
+    escrowHeldInr,
+    pendingAmountInr,
+    settledAmountInr,
+  };
+}
+
+function getAllMockBillings(): BillingTransaction[] {
+  const fromSwaps: BillingTransaction[] = Array.from(mockSwapStore.values()).map(
+    (swap, idx) => {
+      const breakdown =
+        swap.escrowBreakdown ??
+        computeEscrowBreakdown(swap.partMrpInr, "BORROW_REPLACE", swap.bountyInr);
+      const rgpEntry = Array.from(mockRgpToSwap.entries()).find(
+        ([, sId]) => sId === swap.id,
+      );
+      return {
+        id: `txn-${swap.id}`,
+        invoiceNumber: `UR-INV-LIVE-${String(idx + 1).padStart(4, "0")}`,
+        swapId: swap.id,
+        rgpToken: rgpEntry?.[0] ?? null,
+        sku: swap.sku,
+        partName: swap.sku,
+        quantity: 1,
+        direction: breakdown.swapMode === "DIRECT_BUY" ? "BOUGHT" : "BORROWED",
+        swapStatus: swap.status,
+        paymentStatus: swap.paymentStatus ?? "PENDING",
+        razorpayOrderId: swap.razorpayOrderId ?? null,
+        razorpayPaymentId: swap.razorpayPaymentId ?? null,
+        escrowBreakdown: breakdown,
+        buyer: {
+          unitId: swap.borrowerUnitId ?? swap.buyerUnitId ?? "unit-north-01",
+          name: swap.borrowerUnitId ?? swap.buyerUnitId ?? "Factory A",
+          zone: "HINGNA_MIDC",
+        },
+        seller: {
+          unitId: swap.lenderUnitId ?? swap.sellerUnitId ?? "unit-south-02",
+          name: swap.lenderUnitId ?? swap.sellerUnitId ?? "Lending Unit",
+          zone: "BUTIBORI_MIDC",
+        },
+        createdAt: swap.createdAt,
+        authorizedAt:
+          swap.paymentStatus === "AUTHORIZED" ||
+          swap.paymentStatus === "CAPTURED" ||
+          swap.paymentStatus === "SIMULATED"
+            ? swap.createdAt
+            : null,
+        capturedAt: swap.paymentStatus === "CAPTURED" ? nowIso() : null,
+        settledAt: swap.paymentStatus === "CAPTURED" ? nowIso() : null,
+      };
+    },
+  );
+  return [...fromSwaps.reverse(), ...MOCK_BILLINGS];
 }
 
 const mockClient: RelayClient = {
@@ -577,14 +817,65 @@ const mockClient: RelayClient = {
     if (!match) {
       return { verified: false, message: "Invalid or unknown RGP token" };
     }
+    const linkedSwapId = mockRgpToSwap.get(token);
+    const linkedSwap = linkedSwapId ? mockSwapStore.get(linkedSwapId) : undefined;
+    let paymentStatus: EscrowPaymentStatus = linkedSwap?.paymentStatus ?? "AUTHORIZED";
+    let razorpayPaymentId: string | null =
+      linkedSwap?.razorpayPaymentId ?? `pay_mock_${token.slice(-6).toLowerCase()}`;
+    const escrowBreakdown: EscrowBreakdown =
+      linkedSwap?.escrowBreakdown ?? computeEscrowBreakdown(1450, "BORROW_REPLACE");
+
+    if (linkedSwap) {
+      if (linkedSwap.paymentStatus === "AUTHORIZED" || linkedSwap.paymentStatus === "PENDING") {
+        linkedSwap.paymentStatus = "CAPTURED";
+        linkedSwap.status = "COMPLETED";
+        paymentStatus = "CAPTURED";
+        mockSwapStore.set(linkedSwap.id, linkedSwap);
+      }
+      razorpayPaymentId = linkedSwap.razorpayPaymentId ?? razorpayPaymentId;
+    } else if (token === "RGP-DEMO-7F3A") {
+      paymentStatus = "CAPTURED";
+      razorpayPaymentId = "pay_demo_7f3a_cap";
+    }
+
+    mockClient.publish(
+      makeEvent(
+        "payment.updated",
+        {
+          swapId: linkedSwap?.id ?? "SWAP-4471",
+          rgpToken: token,
+          paymentStatus,
+          razorpayPaymentId,
+          escrowBreakdown,
+        },
+        "mock",
+      ),
+    );
+
     return clone({
       verified: true,
       gatePass: {
         ...match,
+        swapId: linkedSwap?.id ?? "SWAP-4471",
         sku: match.authorizedItems[0]?.sku,
         partName: match.authorizedItems[0]?.name,
         quantity: match.authorizedItems[0]?.quantity,
       },
+      swap: linkedSwap
+        ? {
+            id: linkedSwap.id,
+            status: linkedSwap.status,
+            sku: linkedSwap.sku,
+            partMrpInr: linkedSwap.partMrpInr,
+            bountyInr: linkedSwap.bountyInr,
+            escrowInr: linkedSwap.escrowInr,
+            borrowerUnitId: linkedSwap.borrowerUnitId,
+            lenderUnitId: linkedSwap.lenderUnitId,
+          }
+        : undefined,
+      paymentStatus,
+      razorpayPaymentId,
+      escrowBreakdown,
     });
   },
 
@@ -659,9 +950,13 @@ const mockClient: RelayClient = {
     const requestedSku = chosen?.sku ?? "UNKNOWN-PHOTO-PART";
     const options = results.map((result) => {
       const unit = mockSearchUnit(result.unitId, result.unitName);
+      const distanceKm = Number(
+        haversineKm(FACTORY_A.location, { lat: unit.lat, lng: unit.lng }).toFixed(1),
+      );
+      const etaMinutes = estimateEtaMinutes(distanceKm);
       const partCostInr = chosen?.mrp ?? result.bounty * 3;
       const totalCrisisCostInr =
-        partCostInr + result.bounty + (result.etaMinutes / 60) * hourlyCost;
+        partCostInr + result.bounty + (etaMinutes / 60) * hourlyCost;
       const oemWaitCostInr = hourlyCost * oemHours;
       return {
         tier: result.tier,
@@ -669,8 +964,8 @@ const mockClient: RelayClient = {
         matchedSku: result.sku,
         partName: result.name,
         brand: result.tier === 1 ? "SKF" : result.tier === 2 ? "SKF Equivalent" : "Local",
-        distanceKm: Number((result.etaMinutes * 0.14).toFixed(1)),
-        etaMinutes: result.etaMinutes,
+        distanceKm,
+        etaMinutes,
         partCostInr,
         bountyInr: result.bounty,
         totalCrisisCostInr: Math.round(totalCrisisCostInr),
@@ -827,37 +1122,153 @@ const mockClient: RelayClient = {
   },
 
   async createSwap(input) {
-    const bountyInr = input.bountyInr ?? Math.round(input.partMrpInr * 0.15);
-    return clone({
-      swap: {
-        id: `swp_${newId()}`,
-        crisisId: input.crisisId,
-        pingId: input.pingId,
-        borrowerUnitId: input.borrowerUnitId,
-        lenderUnitId: input.lenderUnitId,
-        sku: input.sku,
-        status: "OPEN",
-        partMrpInr: input.partMrpInr,
-        bountyInr,
-        escrowInr: input.partMrpInr + bountyInr,
-        tier: input.tier,
-        createdAt: nowIso(),
-      },
-    });
+    const escrowBreakdown = computeEscrowBreakdown(
+      input.partMrpInr,
+      "BORROW_REPLACE",
+      input.bountyInr,
+    );
+    const swap: MarketplaceSwap = {
+      id: `swp_${newId()}`,
+      crisisId: input.crisisId,
+      pingId: input.pingId,
+      borrowerUnitId: input.borrowerUnitId,
+      lenderUnitId: input.lenderUnitId,
+      sku: input.sku,
+      status: "CONFIRMED",
+      partMrpInr: escrowBreakdown.partMrpInr,
+      bountyInr: escrowBreakdown.bountyInr,
+      escrowInr: escrowBreakdown.totalInr,
+      tier: input.tier,
+      createdAt: nowIso(),
+      paymentStatus: "PENDING",
+      razorpayOrderId: null,
+      razorpayPaymentId: null,
+      escrowBreakdown,
+    };
+    mockSwapStore.set(swap.id, swap);
+    return clone({ swap });
   },
 
   async transitionSwap(swapId, input) {
-    return clone({
-      swap: {
+    const existing = mockSwapStore.get(swapId);
+    const escrowBreakdown =
+      existing?.escrowBreakdown ?? computeEscrowBreakdown(existing?.partMrpInr ?? 1450, "BORROW_REPLACE");
+    const swap: MarketplaceSwap = {
+      ...(existing ?? {
         id: swapId,
         sku: "BRG-6205ZZ",
-        status: input.nextStatus,
-        partMrpInr: 1450,
-        bountyInr: 218,
-        escrowInr: 1668,
+        partMrpInr: escrowBreakdown.partMrpInr,
+        bountyInr: escrowBreakdown.bountyInr,
+        escrowInr: escrowBreakdown.totalInr,
         tier: 1,
         createdAt: nowIso(),
+      }),
+      status: input.nextStatus,
+      escrowBreakdown,
+    };
+    mockSwapStore.set(swapId, swap);
+    return clone({ swap });
+  },
+
+  async createPaymentOrder(swapId) {
+    const existing = mockSwapStore.get(swapId);
+    const escrowBreakdown =
+      existing?.escrowBreakdown ??
+      computeEscrowBreakdown(existing?.partMrpInr ?? 1450, "BORROW_REPLACE", existing?.bountyInr);
+    if (existing) {
+      existing.escrowBreakdown = escrowBreakdown;
+      existing.escrowInr = escrowBreakdown.totalInr;
+      mockSwapStore.set(swapId, existing);
+    }
+    return clone({
+      mode: "SIMULATED",
+      orderId: null,
+      amountPaise: escrowBreakdown.totalInr * 100,
+      currency: "INR",
+      keyId: null,
+      escrowBreakdown,
+    });
+  },
+
+  async verifyPayment(swapId, input) {
+    const existing = mockSwapStore.get(swapId);
+    const escrowBreakdown =
+      existing?.escrowBreakdown ??
+      computeEscrowBreakdown(existing?.partMrpInr ?? 1450, "BORROW_REPLACE", existing?.bountyInr);
+    const isSimulated = "simulate" in input;
+    const paymentStatus: EscrowPaymentStatus = isSimulated ? "SIMULATED" : "AUTHORIZED";
+    const razorpayPaymentId = isSimulated
+      ? `pay_sim_${swapId.slice(-6).replace(/[^a-zA-Z0-9]/g, "")}`
+      : input.razorpay_payment_id;
+    const now = nowIso();
+    const token = `RGP-MOCK-${swapId.slice(-4).toUpperCase()}`;
+
+    const swap: MarketplaceSwap = {
+      ...(existing ?? {
+        id: swapId,
+        sku: "SKF-6205-2RS",
+        partMrpInr: escrowBreakdown.partMrpInr,
+        bountyInr: escrowBreakdown.bountyInr,
+        escrowInr: escrowBreakdown.totalInr,
+        tier: 1,
+        createdAt: now,
+      }),
+      status: "RGP_ISSUED",
+      paymentStatus,
+      razorpayPaymentId,
+      escrowInr: escrowBreakdown.totalInr,
+      escrowBreakdown,
+    };
+    mockSwapStore.set(swapId, swap);
+    mockRgpToSwap.set(token, swapId);
+
+    const existingPass = mockRgpTokens.find((item) => item.token === token);
+    if (!existingPass) {
+      mockRgpTokens.unshift({
+        token,
+        unitId: swap.lenderUnitId ?? "unit-south-02",
+        crisisId: swap.crisisId,
+        recipientName: swap.borrowerUnitId ?? "Factory A",
+        authorizedItems: [
+          {
+            sku: swap.sku,
+            name: swap.sku,
+            quantity: 1,
+            unit: "pcs",
+          },
+        ],
+        issuedAt: now,
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        redeemedAt: null,
+        status: "ACTIVE",
+      });
+    }
+
+    mockClient.publish(
+      makeEvent(
+        "payment.updated",
+        {
+          swapId: swap.id,
+          rgpToken: token,
+          paymentStatus,
+          razorpayPaymentId,
+          escrowBreakdown,
+        },
+        "mock",
+      ),
+    );
+
+    return clone({
+      swap,
+      rgp: {
+        token,
+        swapId: swap.id,
+        status: "ACTIVE",
+        issuedAt: now,
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       },
+      paymentStatus,
+      escrowBreakdown,
     });
   },
 
@@ -967,6 +1378,7 @@ const mockClient: RelayClient = {
     if (input.zone !== undefined) target.zone = input.zone;
     if (input.type !== undefined) target.type = input.type;
     if (input.gstin !== undefined) target.gstin = input.gstin;
+    if (input.phone !== undefined) target.phone = input.phone.trim() || undefined;
     return clone({ org: target });
   },
 
@@ -1036,20 +1448,46 @@ const mockClient: RelayClient = {
   },
 
   async orderPart(input) {
-    const bountyInr = Math.round(input.partMrpInr * 0.15);
+    const escrowBreakdown = computeEscrowBreakdown(input.partMrpInr, "BORROW_REPLACE");
     const swap: MarketplaceSwap = {
       id: `swp_${newId()}`,
       buyerUnitId: input.buyerUnitId,
       sellerUnitId: input.sellerUnitId,
       sku: input.sku,
-      status: "OPEN",
-      partMrpInr: input.partMrpInr,
-      bountyInr,
-      escrowInr: input.partMrpInr + bountyInr,
+      status: "CONFIRMED",
+      partMrpInr: escrowBreakdown.partMrpInr,
+      bountyInr: escrowBreakdown.bountyInr,
+      escrowInr: escrowBreakdown.totalInr,
       tier: input.tier ?? 1,
       createdAt: nowIso(),
+      paymentStatus: "PENDING",
+      razorpayOrderId: null,
+      razorpayPaymentId: null,
+      escrowBreakdown,
     };
+    mockSwapStore.set(swap.id, swap);
     return clone({ swap });
+  },
+
+  async listBillings(params = {}) {
+    let transactions = getAllMockBillings();
+    if (params.status) {
+      transactions = transactions.filter((txn) => txn.paymentStatus === params.status);
+    }
+    return clone({
+      transactions,
+      summary: buildBillingSummary(transactions),
+    });
+  },
+
+  async getBilling(id) {
+    const match = getAllMockBillings().find(
+      (txn) => txn.id === id || txn.invoiceNumber === id || txn.swapId === id,
+    );
+    if (!match) {
+      throw new RelayApiError(`Billing record not found: ${id}`, 404, "NOT_FOUND");
+    }
+    return clone({ transaction: match });
   },
 
   async verifyRgpReturn(token, input) {
@@ -1096,7 +1534,24 @@ const realClient: RelayClient = {
   getHealth: () => request<HealthResponse>("/health", undefined, { root: true, timeoutMs: 8_000 }),
 
   async getCrises() {
-    return request<CrisisListResponse>("/crises");
+    const res = await request<CrisisListResponse>("/crises");
+    const units = Array.isArray(res.units)
+      ? res.units.map((raw) => {
+          const record = raw as Unit & { lat?: unknown; lng?: unknown };
+          const hasLocation =
+            record.location &&
+            typeof record.location.lat === "number" &&
+            typeof record.location.lng === "number";
+          if (hasLocation) return record;
+          const lat = typeof record.lat === "number" ? record.lat : Number(record.lat);
+          const lng = typeof record.lng === "number" ? record.lng : Number(record.lng);
+          if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+            return { ...record, location: { lat, lng } };
+          }
+          return record;
+        })
+      : [];
+    return { ...res, units };
   },
 
   async getStorekeeper(unitId) {
@@ -1259,6 +1714,24 @@ const realClient: RelayClient = {
       body: JSON.stringify(input),
     }),
 
+  createPaymentOrder: (swapId) =>
+    request<CreatePaymentOrderResponse>(
+      `/swaps/${encodeURIComponent(swapId)}/payment/order`,
+      {
+        method: "POST",
+        body: "{}",
+      },
+    ),
+
+  verifyPayment: (swapId, input) =>
+    request<VerifyPaymentResponse>(
+      `/swaps/${encodeURIComponent(swapId)}/payment/verify`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    ),
+
   generateRgp: (swapId) =>
     request<GenerateRgpResponse>(`/swaps/${encodeURIComponent(swapId)}/rgp`, {
       method: "POST",
@@ -1377,6 +1850,17 @@ const realClient: RelayClient = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+
+  listBillings: (params = {}) =>
+    request<BillingListResponse>(
+      `/billings${withQuery({
+        unitId: params.unitId,
+        status: params.status,
+      })}`,
+    ),
+
+  getBilling: (id) =>
+    request<BillingDetailResponse>(`/billings/${encodeURIComponent(id)}`),
 
   verifyRgpReturn: (token, input) =>
     request<VerifyRgpReturnResponse>(
