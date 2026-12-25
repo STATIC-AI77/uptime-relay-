@@ -48,6 +48,22 @@ export function PaymentStatusBadge({
     );
   }
 
+  if (status === "VOIDED_REFUNDED") {
+    return (
+      <span
+        className={`inline-flex flex-wrap items-center gap-1.5 rounded-full border border-danger/50 bg-danger-soft px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-danger ${className}`}
+      >
+        <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />
+        <span>Escrow Voided (Refunded)</span>
+        {shortId ? (
+          <span className="font-mono normal-case tracking-normal opacity-80">
+            {shortId}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
   return (
     <span
       className={`inline-flex flex-wrap items-center gap-1.5 rounded-full border border-slate-400/50 bg-slate-100 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-700 ${className}`}

@@ -4,9 +4,12 @@
  */
 
 import type {
+  BurnInStatus,
   Crisis,
   EscrowBreakdown,
   EscrowPaymentStatus,
+  InspectionStatus,
+  PartCondition,
   Ping,
   RgpToken,
   SupplyItem,
@@ -59,6 +62,10 @@ export interface InventoryUpdatedPayload {
   unitId: string;
   items: SupplyItem[];
   updatedAt: string;
+  swapId?: string;
+  partCondition?: PartCondition;
+  provenanceNote?: string | null;
+  inspectionStatus?: InspectionStatus;
 }
 
 export interface PaymentUpdatedPayload {
@@ -67,6 +74,8 @@ export interface PaymentUpdatedPayload {
   paymentStatus: EscrowPaymentStatus;
   razorpayPaymentId?: string | null;
   escrowBreakdown?: EscrowBreakdown;
+  burnInStatus?: BurnInStatus;
+  inspectionStatus?: InspectionStatus;
 }
 
 export type UnitPingEvent = EventEnvelope<"unit.ping", UnitPingPayload>;

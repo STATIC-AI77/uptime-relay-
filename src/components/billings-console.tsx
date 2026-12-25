@@ -24,6 +24,7 @@ const FILTER_TABS: Array<{ key: FilterTab; label: string }> = [
   { key: "PENDING", label: "Pending" },
   { key: "AUTHORIZED", label: "Escrow Held" },
   { key: "CAPTURED", label: "Bought / Settled" },
+  { key: "VOIDED_REFUNDED", label: "Voided / Refunded" },
   { key: "SIMULATED", label: "Demo Mode" },
 ];
 
@@ -610,18 +611,22 @@ export function BillingsConsole() {
                   className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] ${
                     selectedTxn.paymentStatus === "CAPTURED"
                       ? "bg-success-soft text-success"
-                      : selectedTxn.paymentStatus === "AUTHORIZED" ||
-                          selectedTxn.paymentStatus === "SIMULATED"
-                        ? "bg-amber-50 text-amber-800"
-                        : "bg-edge/60 text-muted"
+                      : selectedTxn.paymentStatus === "VOIDED_REFUNDED"
+                        ? "bg-danger-soft text-danger"
+                        : selectedTxn.paymentStatus === "AUTHORIZED" ||
+                            selectedTxn.paymentStatus === "SIMULATED"
+                          ? "bg-amber-50 text-amber-800"
+                          : "bg-edge/60 text-muted"
                   }`}
                 >
                   {selectedTxn.paymentStatus === "CAPTURED"
                     ? "Dispatched"
-                    : selectedTxn.paymentStatus === "AUTHORIZED" ||
-                        selectedTxn.paymentStatus === "SIMULATED"
-                      ? "Queued until gate scan"
-                      : "Pending escrow lock"}
+                    : selectedTxn.paymentStatus === "VOIDED_REFUNDED"
+                      ? "Voided / ₹0 Charged"
+                      : selectedTxn.paymentStatus === "AUTHORIZED" ||
+                          selectedTxn.paymentStatus === "SIMULATED"
+                        ? "Queued until gate scan"
+                        : "Pending escrow lock"}
                 </span>
               </div>
               <p className="text-muted">

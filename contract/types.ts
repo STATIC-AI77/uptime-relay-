@@ -29,7 +29,50 @@ export type SwapLifecycleStatus =
 
 export type PingResponseStatus = "YES_IN_STOCK" | "UNAVAILABLE";
 
-export type EscrowPaymentStatus = "PENDING" | "AUTHORIZED" | "CAPTURED" | "SIMULATED";
+export type PartCondition = "NEW_WITH_PAPERS" | "USED_NO_PAPERS";
+
+export type InspectionStatus =
+  | "NOT_REQUIRED"
+  | "PENDING_QUARANTINE"
+  | "PASSED_BRIDGE"
+  | "REJECTED_UNSAFE";
+
+export type BurnInStatus =
+  | "NONE"
+  | "HOLD_24H_ACTIVE"
+  | "RELEASED_SAFE"
+  | "FAILED_VOIDED";
+
+export interface InspectionChecklist {
+  smoothSpin: boolean;
+  dimensionsMatch: boolean;
+  sealsIntact: boolean;
+}
+
+export interface DeratingAdvisory {
+  maxLoadPercent: number;
+  checkTempEveryHrs: number;
+  mandatorySwapOutHrs: number;
+  note: string;
+}
+
+export interface InspectionResult {
+  verdict: "PASS_BRIDGE" | "CAUTION_DERATE" | "REJECT_UNSAFE";
+  visualScore: number;
+  findings: string[];
+  checklist: InspectionChecklist;
+  liabilitySignedBy: string;
+  inspectedAt: string;
+  provenanceCertId: string;
+  deratingAdvisory: DeratingAdvisory;
+}
+
+export type EscrowPaymentStatus =
+  | "PENDING"
+  | "AUTHORIZED"
+  | "CAPTURED"
+  | "SIMULATED"
+  | "VOIDED_REFUNDED";
 
 export type EscrowSwapMode = "BORROW_REPLACE" | "DIRECT_BUY";
 
@@ -206,6 +249,15 @@ export interface RgpVerifyResponse {
     escrowInr?: number;
     borrowerUnitId?: string;
     lenderUnitId?: string;
+    partCondition?: PartCondition;
+    provenanceNote?: string | null;
+    machineRiskExposureInr?: number;
+    inspectionStatus?: InspectionStatus;
+    inspectionResult?: InspectionResult | null;
+    burnInStatus?: BurnInStatus;
+    burnInEndsAt?: string | null;
+    paymentStatus?: EscrowPaymentStatus;
+    razorpayPaymentId?: string | null;
   };
   paymentStatus?: EscrowPaymentStatus;
   razorpayPaymentId?: string | null;
@@ -347,11 +399,20 @@ export interface PingRespondRequest {
   status: PingResponseStatus;
   quantity?: number;
   verificationPhotoUrl?: string;
+  partCondition?: PartCondition;
+  provenanceNote?: string | null;
 }
 
 export interface PingRespondResponse {
   ping: BroadcastPingRecord;
   swap?: MarketplaceSwap | null;
+  partCondition?: PartCondition;
+  provenanceNote?: string | null;
+  machineRiskExposureInr?: number;
+  inspectionStatus?: InspectionStatus;
+  inspectionResult?: InspectionResult | null;
+  burnInStatus?: BurnInStatus;
+  burnInEndsAt?: string | null;
   [key: string]: unknown;
 }
 
@@ -376,6 +437,63 @@ export interface CreateSwapRequest {
   tier: 1 | 2 | 3;
   partMrpInr: number;
   bountyInr?: number;
+  partCondition?: PartCondition;
+  provenanceNote?: string | null;
+  machineRiskExposureInr?: number;
+}
+
+export interface InspectArrivalRequest {
+  imageBase64?: string;
+  checklist: InspectionChecklist;
+  machineRiskExposureInr: number;
+  liabilitySignedBy: string;
+}
+
+export interface InspectArrivalResponse {
+  swap: MarketplaceSwap;
+  inspectionResult: InspectionResult;
+  otpUnlocked: boolean;
+}
+
+export interface RejectUnsafeRequest {
+  reason: string;
+  autoPingBackup: true;
+}
+
+export interface RejectUnsafeResponse {
+  swap: MarketplaceSwap;
+  paymentStatus: "VOIDED_REFUNDED";
+  trustPenaltyApplied: number;
+  backupPingTriggered: boolean;
+  backupUnit?: {
+    id: string;
+    name: string;
+    etaMinutes: number;
+  };
+}
+
+export interface ConfirmDeliveryRequest {
+  otp: string;
+}
+
+export interface ConfirmDeliveryResponse {
+  swap: MarketplaceSwap;
+  paymentStatus?: EscrowPaymentStatus;
+  burnInStatus?: BurnInStatus;
+  burnInEndsAt?: string | null;
+  verified?: boolean;
+  message?: string;
+}
+
+export interface ResolveBurnInRequest {
+  outcome: "SAFE_RELEASE" | "EARLY_FAILURE";
+  note: string;
+}
+
+export interface ResolveBurnInResponse {
+  swap: MarketplaceSwap;
+  paymentStatus: EscrowPaymentStatus;
+  burnInStatus: BurnInStatus;
 }
 
 export interface TransitionSwapRequest {
@@ -660,6 +778,13 @@ export interface MarketplaceSwap {
   razorpayPaymentId?: string | null;
   paymentStatus?: EscrowPaymentStatus;
   escrowBreakdown?: EscrowBreakdown;
+  partCondition?: PartCondition;
+  provenanceNote?: string | null;
+  machineRiskExposureInr?: number;
+  inspectionStatus?: InspectionStatus;
+  inspectionResult?: InspectionResult | null;
+  burnInStatus?: BurnInStatus;
+  burnInEndsAt?: string | null;
 }
 
 export interface OrderPartResponse {

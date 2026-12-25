@@ -6,7 +6,12 @@ import {
   type UptimeEvent,
   isUptimeEvent,
 } from "../../contract/events";
-import type { Crisis, Unit } from "../../contract/types";
+import type {
+  Crisis,
+  InspectionStatus,
+  PartCondition,
+  Unit,
+} from "../../contract/types";
 import { apiClient } from "@/lib/api";
 import {
   FACTORY_A,
@@ -19,6 +24,7 @@ import { AiCrisisSearch } from "@/components/ai-crisis-search";
 import { BurnCounter } from "@/components/burn-counter";
 import { EquivalenceWorkbench } from "@/components/equivalence-workbench";
 import { useOrg } from "@/components/org-provider";
+import { UsedPartWarningBanner } from "@/components/quarantine-delivery-panel";
 import { RadarMap } from "@/components/radar-map";
 import { SmartPingPanel } from "@/components/smart-ping-panel";
 import { SwapConsole } from "@/components/swap-console";
@@ -28,6 +34,9 @@ interface Confirmation {
   unitName: string;
   photoUrl: string;
   at: string;
+  partCondition?: PartCondition;
+  provenanceNote?: string | null;
+  inspectionStatus?: InspectionStatus;
 }
 
 export function CrisisConsole({
@@ -57,6 +66,9 @@ export function CrisisConsole({
   >({});
   const [lastPingId, setLastPingId] = useState<string | undefined>(undefined);
   const [activeSwapId, setActiveSwapId] = useState<string>("SWAP-4471");
+  const [confirmedPartCondition, setConfirmedPartCondition] = useState<PartCondition>("NEW_WITH_PAPERS");
+  const [confirmedProvenanceNote, setConfirmedProvenanceNote] = useState<string | null>(null);
+  const [confirmedInspectionStatus, setConfirmedInspectionStatus] = useState<InspectionStatus | undefined>(undefined);
   const [liveUnits, setLiveUnits] = useState<Unit[]>(units);
 
   useEffect(() => {
@@ -68,6 +80,9 @@ export function CrisisConsole({
       if (saved.swapId) setActiveSwapId(saved.swapId);
       if (saved.lastPingId) setLastPingId(saved.lastPingId);
       if (saved.lenderUnitId) setSelectedLenderUnitId(saved.lenderUnitId);
+      if (saved.partCondition) setConfirmedPartCondition(saved.partCondition);
+      if (saved.provenanceNote !== undefined) setConfirmedProvenanceNote(saved.provenanceNote);
+      if (saved.inspectionStatus) setConfirmedInspectionStatus(saved.inspectionStatus);
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
@@ -93,6 +108,14 @@ export function CrisisConsole({
       if (isUptimeEvent(event) && event.type === "inventory.updated") {
         setConfirmedUnitId(event.payload.unitId);
         setSelectedLenderUnitId(event.payload.unitId);
+        if (event.payload.swapId) setActiveSwapId(event.payload.swapId);
+        if (event.payload.partCondition) setConfirmedPartCondition(event.payload.partCondition);
+        if (event.payload.provenanceNote !== undefined) {
+          setConfirmedProvenanceNote(event.payload.provenanceNote);
+        }
+        if (event.payload.inspectionStatus) {
+          setConfirmedInspectionStatus(event.payload.inspectionStatus);
+        }
         setConfirmation({
           unitId: event.payload.unitId,
           unitName:
@@ -100,6 +123,9 @@ export function CrisisConsole({
             event.payload.unitId,
           photoUrl: "",
           at: event.at,
+          partCondition: event.payload.partCondition,
+          provenanceNote: event.payload.provenanceNote,
+          inspectionStatus: event.payload.inspectionStatus,
         });
       } else if (isUptimeEvent(event) && event.type === "unit.ping") {
         const pingUnitId = event.payload.unit?.id ?? event.payload.ping?.unitId;
@@ -305,6 +331,14 @@ export function CrisisConsole({
             <p className="text-[11px] text-muted">
               Update received {new Date(confirmation.at).toLocaleTimeString()}
             </p>
+            {confirmation.partCondition === "USED_NO_PAPERS" ? (
+              <div className="mt-3">
+                <UsedPartWarningBanner
+                  provenanceNote={confirmation.provenanceNote}
+                  compact
+                />
+              </div>
+            ) : null}
             <div className="mt-4 flex flex-wrap gap-2">
               <Link
                 href="/rgp/RGP-DEMO-7F3A"
@@ -326,8 +360,16 @@ export function CrisisConsole({
           sku={selectedSku}
           partMrpInr={selectedMrp}
           tier={selectedTier}
+          partCondition={confirmedPartCondition}
+          provenanceNote={confirmedProvenanceNote}
+          inspectionStatus={confirmedInspectionStatus}
           onSwapChange={(swap) => {
             setActiveSwapId(swap.id);
+            if (swap.partCondition) setConfirmedPartCondition(swap.partCondition);
+            if (swap.provenanceNote !== undefined) {
+              setConfirmedProvenanceNote(swap.provenanceNote);
+            }
+            if (swap.inspectionStatus) setConfirmedInspectionStatus(swap.inspectionStatus);
             if (
               swap.lenderUnitId &&
               ["CONFIRMED", "ESCROW_LOCKED", "RGP_ISSUED", "RESTOCK_ORDERED", "COMPLETED"].includes(

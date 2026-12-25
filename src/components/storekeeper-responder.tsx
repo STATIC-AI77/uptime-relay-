@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { MarketplaceSwap, Unit } from "../../contract/types";
+import type { MarketplaceSwap, PartCondition, Unit } from "../../contract/types";
 import { useToast } from "@/components/toast-provider";
 import { apiClient } from "@/lib/api";
 import { patchWorkflowState } from "@/lib/workflow-state";
@@ -89,6 +89,8 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
   });
   const [remaining, setRemaining] = useState(60);
   const [available, setAvailable] = useState(true);
+  const [partCondition, setPartCondition] = useState<PartCondition>("NEW_WITH_PAPERS");
+  const [provenanceNote, setProvenanceNote] = useState("");
   const [quantity, setQuantity] = useState("4");
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [photoMime, setPhotoMime] = useState<string>("image/jpeg");
@@ -122,6 +124,8 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
       setError(null);
       setRemaining(60);
       setPhotoBase64(null);
+      setPartCondition("NEW_WITH_PAPERS");
+      setProvenanceNote("");
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate([120, 60, 120]);
       }
@@ -164,15 +168,34 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
         }
       }
 
+      const normalizedProvenance =
+        partCondition === "USED_NO_PAPERS" ? provenanceNote.trim() || null : null;
+
       const response = await apiClient.respondToPing(alert.id, {
         unitId: unit.id,
         status: available ? "YES_IN_STOCK" : "UNAVAILABLE",
         quantity: available ? Number(quantity) || 1 : 0,
         verificationPhotoUrl,
+        partCondition,
+        provenanceNote: normalizedProvenance,
       });
 
+      const resolvedCondition =
+        response.swap?.partCondition ?? response.partCondition ?? partCondition;
+      const resolvedProvenance =
+        response.swap?.provenanceNote ?? response.provenanceNote ?? normalizedProvenance;
+      const resolvedInspectionStatus =
+        response.swap?.inspectionStatus ??
+        response.inspectionStatus ??
+        (resolvedCondition === "USED_NO_PAPERS" ? "PENDING_QUARANTINE" : "NOT_REQUIRED");
+
       if (response.swap) {
-        setCreatedSwap(response.swap);
+        setCreatedSwap({
+          ...response.swap,
+          partCondition: resolvedCondition,
+          provenanceNote: resolvedProvenance,
+          inspectionStatus: resolvedInspectionStatus,
+        });
         patchWorkflowState({
           swapId: response.swap.id,
           swapStatus: response.swap.status,
@@ -180,6 +203,14 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
           lenderUnitId: unit.id,
           lastPingId: alert.id,
           crisisId: alert.crisisId,
+          partCondition: resolvedCondition,
+          provenanceNote: resolvedProvenance,
+          inspectionStatus: resolvedInspectionStatus,
+          inspectionResult: response.swap.inspectionResult ?? null,
+          burnInStatus: response.swap.burnInStatus ?? "NONE",
+          machineRiskExposureInr:
+            response.swap.machineRiskExposureInr ??
+            (resolvedCondition === "USED_NO_PAPERS" ? 2_500_000 : undefined),
         });
       }
 
@@ -193,6 +224,10 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
           unitId: unit.id,
           items: unit.supplies ?? [],
           updatedAt: new Date().toISOString(),
+          swapId: response.swap?.id,
+          partCondition: resolvedCondition,
+          provenanceNote: resolvedProvenance,
+          inspectionStatus: resolvedInspectionStatus,
         },
       });
 
@@ -200,7 +235,9 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
       setAlert(null);
       notify(
         available
-          ? "Confirmed YES_IN_STOCK response"
+          ? resolvedCondition === "USED_NO_PAPERS"
+            ? "Confirmed YES_IN_STOCK (Used / No Papers — Quarantine required)"
+            : "Confirmed YES_IN_STOCK response"
           : "Marked UNAVAILABLE for this request",
       );
     } catch (err) {
@@ -285,7 +322,51 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
               </span>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="mt-5 space-y-2.5">
+              <p className="label">Part condition &amp; papers</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPartCondition("NEW_WITH_PAPERS")}
+                  className={`rounded-full border px-3 py-2 text-[11px] font-semibold transition ${
+                    partCondition === "NEW_WITH_PAPERS"
+                      ? "border-forest-deep bg-forest-main text-paper-bright shadow-sm"
+                      : "border-edge bg-paper-bright text-ink-soft hover:border-forest-soft hover:bg-forest-pale"
+                  }`}
+                >
+                  New (With GST Papers)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPartCondition("USED_NO_PAPERS")}
+                  className={`rounded-full border px-3 py-2 text-[11px] font-semibold transition ${
+                    partCondition === "USED_NO_PAPERS"
+                      ? "border-amber-600 bg-amber-500 text-white shadow-sm"
+                      : "border-amber-300 bg-amber-50/70 text-amber-900 hover:bg-amber-100"
+                  }`}
+                >
+                  Used / No Papers
+                </button>
+              </div>
+              {partCondition === "USED_NO_PAPERS" ? (
+                <div className="rounded-xl border border-amber-400/70 bg-amber-50/90 p-3">
+                  <label className="block">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-900">
+                      Provenance note (shared with buyer)
+                    </span>
+                    <input
+                      type="text"
+                      value={provenanceNote}
+                      onChange={(event) => setProvenanceNote(event.target.value)}
+                      placeholder="e.g., Pulled from idle Line 2 press (~400 hrs), no box"
+                      className="control mt-1.5 w-full border-amber-300 bg-white px-3 py-2 text-xs text-ink"
+                    />
+                  </label>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setAvailable(true)}
@@ -381,6 +462,11 @@ export function StorekeeperResponder({ unit }: { unit: Unit }) {
                 {createdSwap ? (
                   <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                     <span className="chip">Swap {createdSwap.id} · {createdSwap.status}</span>
+                    {createdSwap.partCondition === "USED_NO_PAPERS" ? (
+                      <span className="inline-flex items-center rounded-full border border-amber-500/60 bg-amber-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.06em] text-amber-950">
+                        ⚠️ Used / No Papers
+                      </span>
+                    ) : null}
                     <Link href="/crisis" className="secondary-button px-3 py-1.5 text-[10px]">
                       Open crisis console →
                     </Link>

@@ -1,4 +1,11 @@
-import type { EscrowBreakdown, EscrowPaymentStatus } from "../../contract/types";
+import type {
+  BurnInStatus,
+  EscrowBreakdown,
+  EscrowPaymentStatus,
+  InspectionResult,
+  InspectionStatus,
+  PartCondition,
+} from "../../contract/types";
 
 export interface ActiveWorkflowState {
   crisisId?: string;
@@ -15,6 +22,13 @@ export interface ActiveWorkflowState {
   paymentStatus?: EscrowPaymentStatus;
   razorpayPaymentId?: string | null;
   escrowBreakdown?: EscrowBreakdown;
+  partCondition?: PartCondition;
+  provenanceNote?: string | null;
+  machineRiskExposureInr?: number;
+  inspectionStatus?: InspectionStatus;
+  inspectionResult?: InspectionResult | null;
+  burnInStatus?: BurnInStatus;
+  burnInEndsAt?: string | null;
 }
 
 const STORAGE_KEY = "uptime-relay:workflow";

@@ -4,8 +4,10 @@ import Link from "next/link";
 import type {
   EscrowBreakdown,
   EscrowPaymentStatus,
+  PartCondition,
 } from "../../contract/types";
 import { PaymentStatusBadge } from "@/components/payment-status-badge";
+import { UsedPartWarningBanner } from "@/components/quarantine-delivery-panel";
 import { formatInr } from "@/lib/escrow";
 
 export function EscrowBreakdownCard({
@@ -19,6 +21,7 @@ export function EscrowBreakdownCard({
 }) {
   const isDirectBuy = breakdown.swapMode === "DIRECT_BUY";
   const isCaptured = paymentStatus === "CAPTURED";
+  const isVoided = paymentStatus === "VOIDED_REFUNDED";
   const isHeld = paymentStatus === "AUTHORIZED" || paymentStatus === "SIMULATED";
 
   return (
@@ -28,7 +31,7 @@ export function EscrowBreakdownCard({
           {isDirectBuy ? "Escrow Breakdown · Direct Buy" : "Escrow Breakdown · Borrow & Replace"}
         </p>
         <span className="rounded-full border border-edge bg-paper-bright px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-muted">
-          {isCaptured ? "Settled" : isHeld ? "Held in escrow" : "Preview"}
+          {isCaptured ? "Settled" : isVoided ? "Voided / ₹0" : isHeld ? "Held in escrow" : "Preview"}
         </span>
       </div>
 
@@ -72,12 +75,20 @@ export function EscrowBreakdownCard({
             className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] ${
               isCaptured
                 ? "bg-success-soft text-success"
-                : isHeld
-                  ? "bg-amber-50 text-amber-800"
-                  : "bg-edge/60 text-muted"
+                : isVoided
+                  ? "bg-danger-soft text-danger"
+                  : isHeld
+                    ? "bg-amber-50 text-amber-800"
+                    : "bg-edge/60 text-muted"
             }`}
           >
-            {isCaptured ? "Dispatched" : isHeld ? "Queued until gate scan" : "On gate scan"}
+            {isCaptured
+              ? "Dispatched"
+              : isVoided
+                ? "Voided / Refunded"
+                : isHeld
+                  ? "Queued until gate scan"
+                  : "On gate scan"}
           </span>
         </div>
         <p className="text-[11px] text-muted">
@@ -116,6 +127,10 @@ export function EscrowCheckoutDrawer({
   onLockRazorpay,
   onSimulate,
   onClose,
+  partCondition,
+  provenanceNote,
+  machineRiskExposureInr = 2_500_000,
+  onMachineRiskExposureChange,
 }: {
   open: boolean;
   swapId?: string | null;
@@ -132,6 +147,10 @@ export function EscrowCheckoutDrawer({
   onLockRazorpay: () => void;
   onSimulate: () => void;
   onClose: () => void;
+  partCondition?: PartCondition;
+  provenanceNote?: string | null;
+  machineRiskExposureInr?: number;
+  onMachineRiskExposureChange?: (next: number) => void;
 }) {
   if (!open) return null;
 
@@ -170,6 +189,41 @@ export function EscrowCheckoutDrawer({
         </div>
 
         <div className="mt-4 space-y-4">
+          {partCondition === "USED_NO_PAPERS" ? (
+            <div className="space-y-2.5">
+              <UsedPartWarningBanner provenanceNote={provenanceNote} />
+              <div className="rounded-xl border border-amber-400/70 bg-amber-50/70 px-3.5 py-3 text-xs text-amber-950">
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-amber-900">
+                  Machine Protection Notice
+                </p>
+                <p className="mt-1 text-[11px] leading-5">
+                  Pre-Install Quarantine required at delivery • 48h Limp-Mode Bridge • Razorpay held in 24h Burn-In Escrow (₹0 charged if rejected at gate).
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-amber-300/70 pt-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-900">
+                    Machine Damage Exposure
+                  </span>
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/60 bg-white px-2.5 py-1">
+                    <span className="text-[11px] font-bold text-amber-900">₹</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={50000}
+                      value={machineRiskExposureInr}
+                      onChange={(event) => {
+                        const val = Number(event.target.value);
+                        if (Number.isFinite(val) && val >= 0) {
+                          onMachineRiskExposureChange?.(val);
+                        }
+                      }}
+                      className="w-28 border-0 bg-transparent p-0 font-mono text-xs font-bold text-ink focus:ring-0"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {paymentStatus !== "PENDING" ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-edge bg-paper px-3.5 py-2.5">
               <span className="text-xs font-medium text-ink-soft">Escrow status</span>

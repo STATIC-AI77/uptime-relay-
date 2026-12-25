@@ -1,16 +1,54 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { RgpVerifyResponse } from "../../contract/types";
+import type {
+  BurnInStatus,
+  EscrowPaymentStatus,
+  InspectionResult,
+  InspectionStatus,
+  PartCondition,
+  RgpVerifyResponse,
+} from "../../contract/types";
 import { PaymentStatusBadge } from "@/components/payment-status-badge";
+import { QuarantineDeliveryPanel } from "@/components/quarantine-delivery-panel";
 import { Field, Panel } from "@/components/ui";
 import { apiClient } from "@/lib/api";
 import { formatInr } from "@/lib/escrow";
+import { readWorkflowState } from "@/lib/workflow-state";
 
 export function RgpVerifier({ token }: { token: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RgpVerifyResponse | null>(null);
+  const [livePaymentStatus, setLivePaymentStatus] =
+    useState<EscrowPaymentStatus | undefined>(undefined);
+  const [fallbackState, setFallbackState] = useState<{
+    swapId?: string;
+    partCondition?: PartCondition;
+    provenanceNote?: string | null;
+    machineRiskExposureInr?: number;
+    inspectionStatus?: InspectionStatus;
+    inspectionResult?: InspectionResult | null;
+    burnInStatus?: BurnInStatus;
+    burnInEndsAt?: string | null;
+  }>({});
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const saved = readWorkflowState();
+      setFallbackState({
+        swapId: saved.swapId,
+        partCondition: saved.partCondition,
+        provenanceNote: saved.provenanceNote,
+        machineRiskExposureInr: saved.machineRiskExposureInr,
+        inspectionStatus: saved.inspectionStatus,
+        inspectionResult: saved.inspectionResult,
+        burnInStatus: saved.burnInStatus,
+        burnInEndsAt: saved.burnInEndsAt,
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -19,6 +57,7 @@ export function RgpVerifier({ token }: { token: string }) {
       .then((res) => {
         if (!active) return;
         setResult(res);
+        setLivePaymentStatus(res.paymentStatus ?? res.swap?.paymentStatus);
         setError(null);
         if (res.paymentStatus) {
           apiClient.publish({
@@ -74,10 +113,46 @@ export function RgpVerifier({ token }: { token: string }) {
 
   const verified = Boolean(result?.verified);
   const gp = result?.gatePass;
-  const paymentStatus = result?.paymentStatus;
+  const paymentStatus = livePaymentStatus ?? result?.paymentStatus;
   const razorpayPaymentId = result?.razorpayPaymentId ?? null;
   const breakdown = result?.escrowBreakdown;
   const totalInr = breakdown?.totalInr ?? result?.swap?.escrowInr;
+  const activeSwapId = result?.swap?.id ?? gp?.swapId ?? fallbackState.swapId ?? "";
+  const matchesFallback =
+    !activeSwapId || !fallbackState.swapId || activeSwapId === fallbackState.swapId;
+  const partCondition: PartCondition =
+    result?.swap?.partCondition ??
+    (matchesFallback ? fallbackState.partCondition : undefined) ??
+    "NEW_WITH_PAPERS";
+  const provenanceNote =
+    result?.swap?.provenanceNote !== undefined
+      ? result.swap.provenanceNote
+      : matchesFallback
+        ? fallbackState.provenanceNote
+        : null;
+  const machineRiskExposureInr =
+    result?.swap?.machineRiskExposureInr ??
+    (matchesFallback ? fallbackState.machineRiskExposureInr : undefined) ??
+    2_500_000;
+  const inspectionStatus =
+    result?.swap?.inspectionStatus ??
+    (matchesFallback ? fallbackState.inspectionStatus : undefined);
+  const inspectionResult =
+    result?.swap?.inspectionResult !== undefined
+      ? result.swap.inspectionResult
+      : matchesFallback
+        ? fallbackState.inspectionResult
+        : null;
+  const burnInStatus =
+    result?.swap?.burnInStatus ??
+    (matchesFallback ? fallbackState.burnInStatus : undefined) ??
+    "NONE";
+  const burnInEndsAt =
+    result?.swap?.burnInEndsAt !== undefined
+      ? result.swap.burnInEndsAt
+      : matchesFallback
+        ? fallbackState.burnInEndsAt
+        : null;
 
   return (
     <Panel title="Verification result">
@@ -194,6 +269,29 @@ export function RgpVerifier({ token }: { token: string }) {
               value={new Date(gp.issuedAt).toLocaleString()}
             />
           ) : null}
+        </div>
+      ) : null}
+
+      {verified && activeSwapId ? (
+        <div className="mt-6">
+          <QuarantineDeliveryPanel
+            key={`${activeSwapId}:${partCondition}`}
+            swapId={activeSwapId}
+            partCondition={partCondition}
+            provenanceNote={provenanceNote}
+            machineRiskExposureInr={machineRiskExposureInr}
+            inspectionStatus={inspectionStatus}
+            inspectionResult={inspectionResult}
+            burnInStatus={burnInStatus}
+            burnInEndsAt={burnInEndsAt}
+            paymentStatus={paymentStatus}
+            title="Delivery Confirmation & Pre-Install Quarantine"
+            onUpdated={(patch) => {
+              if (patch.paymentStatus) {
+                setLivePaymentStatus(patch.paymentStatus);
+              }
+            }}
+          />
         </div>
       ) : null}
     </Panel>

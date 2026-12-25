@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type {
+  BurnInStatus,
   EscrowBreakdown,
   EscrowSwapMode,
+  InspectionResult,
+  InspectionStatus,
   MarketplaceSwap,
+  PartCondition,
   SwapLifecycleStatus,
   VerifyPaymentResponse,
 } from "../../contract/types";
@@ -15,6 +19,10 @@ import {
 } from "@/components/escrow-checkout-drawer";
 import { useOrg } from "@/components/org-provider";
 import { PaymentStatusBadge } from "@/components/payment-status-badge";
+import {
+  QuarantineDeliveryPanel,
+  UsedPartWarningBanner,
+} from "@/components/quarantine-delivery-panel";
 import { useToast } from "@/components/toast-provider";
 import { apiClient } from "@/lib/api";
 import { computeEscrowBreakdown } from "@/lib/escrow";
@@ -50,6 +58,9 @@ export function SwapConsole({
   partMrpInr: propPartMrpInr = 1450,
   tier: propTier = 1,
   swapMode: propSwapMode = "BORROW_REPLACE",
+  partCondition: propPartCondition,
+  provenanceNote: propProvenanceNote,
+  inspectionStatus: propInspectionStatus,
   onSwapChange,
   onRgpIssued,
 }: {
@@ -60,6 +71,9 @@ export function SwapConsole({
   partMrpInr?: number;
   tier?: 1 | 2 | 3;
   swapMode?: EscrowSwapMode;
+  partCondition?: PartCondition;
+  provenanceNote?: string | null;
+  inspectionStatus?: InspectionStatus;
   onSwapChange?: (swap: MarketplaceSwap) => void;
   onRgpIssued?: (token: string) => void;
 }) {
@@ -71,6 +85,13 @@ export function SwapConsole({
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [savedCondition, setSavedCondition] = useState<PartCondition>("NEW_WITH_PAPERS");
+  const [savedProvenance, setSavedProvenance] = useState<string | null>(null);
+  const [savedInspectionStatus, setSavedInspectionStatus] = useState<InspectionStatus | undefined>(undefined);
+  const [savedInspectionResult, setSavedInspectionResult] = useState<InspectionResult | null>(null);
+  const [savedBurnInStatus, setSavedBurnInStatus] = useState<BurnInStatus>("NONE");
+  const [savedBurnInEndsAt, setSavedBurnInEndsAt] = useState<string | null>(null);
+  const [machineRiskExposureInr, setMachineRiskExposureInr] = useState<number>(2_500_000);
 
   const handleSwapVerified = useCallback(
     (res: VerifyPaymentResponse) => {
@@ -98,11 +119,42 @@ export function SwapConsole({
       if (saved.paymentStatus) escrow.setPaymentStatus(saved.paymentStatus);
       if (saved.razorpayPaymentId) escrow.setRazorpayPaymentId(saved.razorpayPaymentId);
       if (saved.escrowBreakdown) escrow.setServerBreakdown(saved.escrowBreakdown);
+      if (saved.partCondition) setSavedCondition(saved.partCondition);
+      if (saved.provenanceNote !== undefined) setSavedProvenance(saved.provenanceNote);
+      if (saved.inspectionStatus) setSavedInspectionStatus(saved.inspectionStatus);
+      if (saved.inspectionResult !== undefined) setSavedInspectionResult(saved.inspectionResult);
+      if (saved.burnInStatus) setSavedBurnInStatus(saved.burnInStatus);
+      if (saved.burnInEndsAt !== undefined) setSavedBurnInEndsAt(saved.burnInEndsAt);
+      if (typeof saved.machineRiskExposureInr === "number") {
+        setMachineRiskExposureInr(saved.machineRiskExposureInr);
+      }
     }, 0);
     return () => window.clearTimeout(timer);
     // Hydrate once on mount from session storage.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const effectiveCondition: PartCondition =
+    swap?.partCondition ??
+    (propPartCondition === "USED_NO_PAPERS" ? "USED_NO_PAPERS" : undefined) ??
+    savedCondition;
+  const effectiveProvenanceNote =
+    swap?.provenanceNote !== undefined
+      ? swap.provenanceNote
+      : (propProvenanceNote ?? savedProvenance);
+  const effectiveInspectionStatus: InspectionStatus =
+    swap?.inspectionStatus ??
+    propInspectionStatus ??
+    savedInspectionStatus ??
+    (effectiveCondition === "USED_NO_PAPERS" ? "PENDING_QUARANTINE" : "NOT_REQUIRED");
+  const effectiveInspectionResult =
+    swap?.inspectionResult !== undefined
+      ? swap.inspectionResult
+      : savedInspectionResult;
+  const effectiveBurnInStatus: BurnInStatus =
+    swap?.burnInStatus ?? savedBurnInStatus;
+  const effectiveBurnInEndsAt =
+    swap?.burnInEndsAt !== undefined ? swap.burnInEndsAt : savedBurnInEndsAt;
 
   const breakdown = useMemo<EscrowBreakdown>(() => {
     if (escrow.serverBreakdown) return escrow.serverBreakdown;
@@ -155,6 +207,10 @@ export function SwapConsole({
       sku,
       tier: propTier,
       partMrpInr: mrp,
+      partCondition: effectiveCondition,
+      provenanceNote: effectiveProvenanceNote,
+      machineRiskExposureInr:
+        effectiveCondition === "USED_NO_PAPERS" ? machineRiskExposureInr : undefined,
     });
     setSwap(res.swap);
     setSwapIdInput(res.swap.id);
@@ -191,6 +247,10 @@ export function SwapConsole({
         sku,
         tier: propTier,
         partMrpInr: mrp,
+        partCondition: effectiveCondition,
+        provenanceNote: effectiveProvenanceNote,
+        machineRiskExposureInr:
+          effectiveCondition === "USED_NO_PAPERS" ? machineRiskExposureInr : undefined,
       });
       setSwap(res.swap);
       setSwapIdInput(res.swap.id);
@@ -318,6 +378,71 @@ export function SwapConsole({
         paymentStatus={escrow.paymentStatus}
         compact
       />
+
+      {effectiveCondition === "USED_NO_PAPERS" ? (
+        <div className="space-y-2.5">
+          <UsedPartWarningBanner provenanceNote={effectiveProvenanceNote} />
+          <div className="rounded-xl border border-amber-400/70 bg-amber-50/75 px-4 py-3 text-xs text-amber-950">
+            <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-amber-900">
+              Machine Protection Notice
+            </p>
+            <p className="mt-1 text-[11px] leading-5">
+              Pre-Install Quarantine required at delivery • 48h Limp-Mode Bridge • Razorpay held in 24h Burn-In Escrow (₹0 charged if rejected at gate).
+            </p>
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-amber-300/70 pt-2">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-900">
+                Machine Damage Exposure
+              </span>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/60 bg-white px-2.5 py-1">
+                <span className="text-[11px] font-bold text-amber-900">₹</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={50000}
+                  value={machineRiskExposureInr}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (Number.isFinite(next) && next >= 0) {
+                      setMachineRiskExposureInr(next);
+                      patchWorkflowState({ machineRiskExposureInr: next });
+                    }
+                  }}
+                  className="w-28 border-0 bg-transparent p-0 font-mono text-xs font-bold text-ink focus:ring-0"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {swap?.id || swapIdInput.trim() || effectiveCondition === "USED_NO_PAPERS" ? (
+        <QuarantineDeliveryPanel
+          key={`${swap?.id ?? swapIdInput.trim()}:${effectiveCondition}`}
+          swapId={swap?.id ?? swapIdInput.trim()}
+          partCondition={effectiveCondition}
+          provenanceNote={effectiveProvenanceNote}
+          machineRiskExposureInr={machineRiskExposureInr}
+          inspectionStatus={effectiveInspectionStatus}
+          inspectionResult={effectiveInspectionResult}
+          burnInStatus={effectiveBurnInStatus}
+          burnInEndsAt={effectiveBurnInEndsAt}
+          paymentStatus={escrow.paymentStatus}
+          title="Delivery Confirmation & Quarantine Gate"
+          onUpdated={(patch) => {
+            if (patch.swap) {
+              setSwap(patch.swap);
+              onSwapChange?.(patch.swap);
+            }
+            if (patch.paymentStatus) escrow.setPaymentStatus(patch.paymentStatus);
+            if (patch.inspectionStatus) setSavedInspectionStatus(patch.inspectionStatus);
+            if (patch.inspectionResult !== undefined) {
+              setSavedInspectionResult(patch.inspectionResult);
+            }
+            if (patch.burnInStatus) setSavedBurnInStatus(patch.burnInStatus);
+            if (patch.burnInEndsAt !== undefined) setSavedBurnInEndsAt(patch.burnInEndsAt);
+          }}
+        />
+      ) : null}
 
       {escrow.escrowLocked && escrow.rgpToken ? (
         <div className="soft-card border-success/50 p-4 sm:p-5">
@@ -454,6 +579,13 @@ export function SwapConsole({
         onLockRazorpay={() => void escrow.lockEscrowViaRazorpay(ensureActiveSwapId)}
         onSimulate={() => void escrow.simulateEscrow(ensureActiveSwapId)}
         onClose={() => setOpen(false)}
+        partCondition={effectiveCondition}
+        provenanceNote={effectiveProvenanceNote}
+        machineRiskExposureInr={machineRiskExposureInr}
+        onMachineRiskExposureChange={(next) => {
+          setMachineRiskExposureInr(next);
+          patchWorkflowState({ machineRiskExposureInr: next });
+        }}
       />
     </div>
   );

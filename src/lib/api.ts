@@ -11,9 +11,12 @@ import type {
   BillingTransaction,
   BroadcastPingRequest,
   BroadcastPingResponse,
+  BurnInStatus,
   ClusterImmunityResponse,
   ClusterRecommendationsResponse,
   ClusterZone,
+  ConfirmDeliveryRequest,
+  ConfirmDeliveryResponse,
   CreateClusterPoolInput,
   CreateInventoryInput,
   CreateInventoryResponse,
@@ -33,6 +36,9 @@ import type {
   ImmunityResponse,
   IngestEventInput,
   IngestResponse,
+  InspectArrivalRequest,
+  InspectArrivalResponse,
+  InspectionResult,
   InventoryIngestRequest,
   InventoryIngestResponse,
   InventoryListResponse,
@@ -47,6 +53,10 @@ import type {
   PingCandidatesResponse,
   PingRespondRequest,
   PingRespondResponse,
+  RejectUnsafeRequest,
+  RejectUnsafeResponse,
+  ResolveBurnInRequest,
+  ResolveBurnInResponse,
   RgpResponse,
   RgpVerifyResponse,
   StorekeeperResponse,
@@ -502,6 +512,10 @@ export interface RelayClient {
   uploadShelfPhoto(input: UploadShelfPhotoRequest): Promise<UploadShelfPhotoResponse>;
   createSwap(input: CreateSwapRequest): Promise<SwapResponse>;
   transitionSwap(swapId: string, input: TransitionSwapRequest): Promise<SwapResponse>;
+  inspectArrival(swapId: string, input: InspectArrivalRequest): Promise<InspectArrivalResponse>;
+  rejectUnsafeSwap(swapId: string, input: RejectUnsafeRequest): Promise<RejectUnsafeResponse>;
+  confirmDelivery(swapId: string, input: ConfirmDeliveryRequest): Promise<ConfirmDeliveryResponse>;
+  resolveBurnIn(swapId: string, input: ResolveBurnInRequest): Promise<ResolveBurnInResponse>;
   createPaymentOrder(swapId: string): Promise<CreatePaymentOrderResponse>;
   verifyPayment(swapId: string, input: VerifyPaymentRequest): Promise<VerifyPaymentResponse>;
   generateRgp(swapId: string): Promise<GenerateRgpResponse>;
@@ -681,6 +695,8 @@ function buildBillingSummary(transactions: BillingTransaction[]): BillingSummary
     } else if (txn.paymentStatus === "SIMULATED") {
       simulatedCount += 1;
       escrowHeldInr += total;
+    } else if (txn.paymentStatus === "VOIDED_REFUNDED") {
+      // Voided/refunded escrows are excluded from spent/held/pending totals.
     }
   }
 
@@ -826,11 +842,17 @@ const mockClient: RelayClient = {
       linkedSwap?.escrowBreakdown ?? computeEscrowBreakdown(1450, "BORROW_REPLACE");
 
     if (linkedSwap) {
-      if (linkedSwap.paymentStatus === "AUTHORIZED" || linkedSwap.paymentStatus === "PENDING") {
+      const isUsedPart = linkedSwap.partCondition === "USED_NO_PAPERS";
+      if (
+        !isUsedPart &&
+        (linkedSwap.paymentStatus === "AUTHORIZED" || linkedSwap.paymentStatus === "PENDING")
+      ) {
         linkedSwap.paymentStatus = "CAPTURED";
         linkedSwap.status = "COMPLETED";
         paymentStatus = "CAPTURED";
         mockSwapStore.set(linkedSwap.id, linkedSwap);
+      } else if (isUsedPart) {
+        paymentStatus = linkedSwap.paymentStatus ?? "AUTHORIZED";
       }
       razorpayPaymentId = linkedSwap.razorpayPaymentId ?? razorpayPaymentId;
     } else if (token === "RGP-DEMO-7F3A") {
@@ -838,19 +860,23 @@ const mockClient: RelayClient = {
       razorpayPaymentId = "pay_demo_7f3a_cap";
     }
 
-    mockClient.publish(
-      makeEvent(
-        "payment.updated",
-        {
-          swapId: linkedSwap?.id ?? "SWAP-4471",
-          rgpToken: token,
-          paymentStatus,
-          razorpayPaymentId,
-          escrowBreakdown,
-        },
-        "mock",
-      ),
-    );
+    if (typeof window !== "undefined") {
+      mockClient.publish(
+        makeEvent(
+          "payment.updated",
+          {
+            swapId: linkedSwap?.id ?? "SWAP-4471",
+            rgpToken: token,
+            paymentStatus,
+            razorpayPaymentId,
+            escrowBreakdown,
+            burnInStatus: linkedSwap?.burnInStatus,
+            inspectionStatus: linkedSwap?.inspectionStatus,
+          },
+          "mock",
+        ),
+      );
+    }
 
     return clone({
       verified: true,
@@ -871,6 +897,15 @@ const mockClient: RelayClient = {
             escrowInr: linkedSwap.escrowInr,
             borrowerUnitId: linkedSwap.borrowerUnitId,
             lenderUnitId: linkedSwap.lenderUnitId,
+            partCondition: linkedSwap.partCondition,
+            provenanceNote: linkedSwap.provenanceNote ?? null,
+            machineRiskExposureInr: linkedSwap.machineRiskExposureInr,
+            inspectionStatus: linkedSwap.inspectionStatus,
+            inspectionResult: linkedSwap.inspectionResult ?? null,
+            burnInStatus: linkedSwap.burnInStatus,
+            burnInEndsAt: linkedSwap.burnInEndsAt ?? null,
+            paymentStatus,
+            razorpayPaymentId,
           }
         : undefined,
       paymentStatus,
@@ -1083,6 +1118,11 @@ const mockClient: RelayClient = {
 
   async respondToPing(pingId, input) {
     const now = nowIso();
+    const partCondition = input.partCondition ?? "NEW_WITH_PAPERS";
+    const provenanceNote =
+      partCondition === "USED_NO_PAPERS" ? (input.provenanceNote ?? null) : null;
+    const isUsed = partCondition === "USED_NO_PAPERS";
+    const inspectionStatus = isUsed ? ("PENDING_QUARANTINE" as const) : ("NOT_REQUIRED" as const);
     const swap: MarketplaceSwap | null =
       input.status === "YES_IN_STOCK"
         ? {
@@ -1097,8 +1137,19 @@ const mockClient: RelayClient = {
             escrowInr: 1668,
             tier: 1,
             createdAt: now,
+            paymentStatus: "PENDING",
+            partCondition,
+            provenanceNote,
+            machineRiskExposureInr: isUsed ? 2_500_000 : undefined,
+            inspectionStatus,
+            inspectionResult: null,
+            burnInStatus: "NONE",
+            burnInEndsAt: null,
           }
         : null;
+    if (swap) {
+      mockSwapStore.set(swap.id, swap);
+    }
     return clone({
       ping: {
         id: pingId,
@@ -1114,6 +1165,10 @@ const mockClient: RelayClient = {
         createdAt: now,
       },
       swap,
+      partCondition,
+      provenanceNote,
+      inspectionStatus,
+      burnInStatus: "NONE",
     });
   },
 
@@ -1127,6 +1182,8 @@ const mockClient: RelayClient = {
       "BORROW_REPLACE",
       input.bountyInr,
     );
+    const partCondition = input.partCondition ?? "NEW_WITH_PAPERS";
+    const isUsed = partCondition === "USED_NO_PAPERS";
     const swap: MarketplaceSwap = {
       id: `swp_${newId()}`,
       crisisId: input.crisisId,
@@ -1144,6 +1201,13 @@ const mockClient: RelayClient = {
       razorpayOrderId: null,
       razorpayPaymentId: null,
       escrowBreakdown,
+      partCondition,
+      provenanceNote: isUsed ? (input.provenanceNote ?? null) : null,
+      machineRiskExposureInr: isUsed ? (input.machineRiskExposureInr ?? 2_500_000) : undefined,
+      inspectionStatus: isUsed ? "PENDING_QUARANTINE" : "NOT_REQUIRED",
+      inspectionResult: null,
+      burnInStatus: "NONE",
+      burnInEndsAt: null,
     };
     mockSwapStore.set(swap.id, swap);
     return clone({ swap });
@@ -1168,6 +1232,266 @@ const mockClient: RelayClient = {
     };
     mockSwapStore.set(swapId, swap);
     return clone({ swap });
+  },
+
+  async inspectArrival(swapId, input) {
+    const existing = mockSwapStore.get(swapId);
+    const escrowBreakdown =
+      existing?.escrowBreakdown ??
+      computeEscrowBreakdown(existing?.partMrpInr ?? 1450, "BORROW_REPLACE", existing?.bountyInr);
+    const checkedCount = [
+      input.checklist.smoothSpin,
+      input.checklist.dimensionsMatch,
+      input.checklist.sealsIntact,
+    ].filter(Boolean).length;
+    const otpUnlocked = checkedCount >= 2;
+    const verdict: InspectionResult["verdict"] =
+      checkedCount === 3
+        ? "CAUTION_DERATE"
+        : checkedCount === 2
+          ? "CAUTION_DERATE"
+          : "REJECT_UNSAFE";
+    const visualScore = checkedCount === 3 ? 84 : checkedCount === 2 ? 71 : 42;
+    const findings: string[] = [];
+    if (input.imageBase64) {
+      findings.push(
+        otpUnlocked
+          ? "Vision AI scan: no hairline housing fractures or severe scoring detected."
+          : "Vision AI scan: elevated surface wear detected on contact raceway.",
+      );
+    } else {
+      findings.push("Manual checklist inspection recorded (no arrival photo attached).");
+    }
+    findings.push(
+      input.checklist.smoothSpin
+        ? "Bearing rotation smooth; zero abnormal radial/axial shaft play."
+        : "Rough hand-spin / suspected bearing play flagged.",
+    );
+    findings.push(
+      input.checklist.dimensionsMatch
+        ? "Outer/inner bore tolerances match mounting specification."
+        : "Dimensional mismatch flagged during micrometer check.",
+    );
+    findings.push(
+      input.checklist.sealsIntact
+        ? "Seals & housing clear of thermal discoloration or cracks."
+        : "Seal wear or heat-mark discoloration noted — high seizure risk.",
+    );
+
+    const certSuffix = swapId.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase() || "BRIDGE";
+    const inspectionResult: InspectionResult = {
+      verdict,
+      visualScore,
+      findings,
+      checklist: input.checklist,
+      liabilitySignedBy: input.liabilitySignedBy.trim() || "Rajesh Deshmukh (Maintenance Head)",
+      inspectedAt: nowIso(),
+      provenanceCertId: `UR-PROV-${certSuffix}`,
+      deratingAdvisory: {
+        maxLoadPercent: 70,
+        checkTempEveryHrs: 4,
+        mandatorySwapOutHrs: 48,
+        note: "Operate under 48h limp-mode bridge. New OEM replacement auto-ordered for swap-out.",
+      },
+    };
+
+    const swap: MarketplaceSwap = {
+      ...(existing ?? {
+        id: swapId,
+        sku: "SKF-6205-2RS",
+        status: "RGP_ISSUED",
+        partMrpInr: escrowBreakdown.partMrpInr,
+        bountyInr: escrowBreakdown.bountyInr,
+        escrowInr: escrowBreakdown.totalInr,
+        tier: 1,
+        createdAt: nowIso(),
+        paymentStatus: "AUTHORIZED",
+        escrowBreakdown,
+      }),
+      partCondition: "USED_NO_PAPERS",
+      machineRiskExposureInr: input.machineRiskExposureInr,
+      inspectionStatus: otpUnlocked ? "PASSED_BRIDGE" : "REJECTED_UNSAFE",
+      inspectionResult,
+    };
+    mockSwapStore.set(swapId, swap);
+    return clone({ swap, inspectionResult, otpUnlocked });
+  },
+
+  async rejectUnsafeSwap(swapId) {
+    const existing = mockSwapStore.get(swapId);
+    const escrowBreakdown =
+      existing?.escrowBreakdown ??
+      computeEscrowBreakdown(existing?.partMrpInr ?? 1450, "BORROW_REPLACE", existing?.bountyInr);
+    const swap: MarketplaceSwap = {
+      ...(existing ?? {
+        id: swapId,
+        sku: "SKF-6205-2RS",
+        partMrpInr: escrowBreakdown.partMrpInr,
+        bountyInr: escrowBreakdown.bountyInr,
+        escrowInr: escrowBreakdown.totalInr,
+        tier: 1,
+        createdAt: nowIso(),
+        escrowBreakdown,
+      }),
+      status: "CANCELLED",
+      paymentStatus: "VOIDED_REFUNDED",
+      partCondition: "USED_NO_PAPERS",
+      inspectionStatus: "REJECTED_UNSAFE",
+      burnInStatus: "FAILED_VOIDED",
+    };
+    mockSwapStore.set(swapId, swap);
+
+    mockClient.publish(
+      makeEvent(
+        "payment.updated",
+        {
+          swapId: swap.id,
+          paymentStatus: "VOIDED_REFUNDED",
+          razorpayPaymentId: swap.razorpayPaymentId ?? null,
+          escrowBreakdown,
+          inspectionStatus: "REJECTED_UNSAFE",
+          burnInStatus: "FAILED_VOIDED",
+        },
+        "mock",
+      ),
+    );
+
+    return clone({
+      swap,
+      paymentStatus: "VOIDED_REFUNDED",
+      trustPenaltyApplied: 8,
+      backupPingTriggered: true,
+      backupUnit: {
+        id: "unit-east-03",
+        name: "Hingna Rewind Works",
+        etaMinutes: 22,
+      },
+    });
+  },
+
+  async confirmDelivery(swapId, input) {
+    const existing = mockSwapStore.get(swapId);
+    const escrowBreakdown =
+      existing?.escrowBreakdown ??
+      computeEscrowBreakdown(existing?.partMrpInr ?? 1450, "BORROW_REPLACE", existing?.bountyInr);
+    const isUsed = existing?.partCondition === "USED_NO_PAPERS";
+    if (isUsed && existing?.inspectionStatus === "PENDING_QUARANTINE") {
+      throw new RelayApiError(
+        "Quarantine inspection required before unlocking Delivery OTP.",
+        409,
+        "QUARANTINE_REQUIRED",
+      );
+    }
+    if (isUsed && existing?.inspectionStatus === "REJECTED_UNSAFE") {
+      throw new RelayApiError(
+        "Part failed quarantine inspection and cannot be confirmed.",
+        409,
+        "PART_REJECTED",
+      );
+    }
+    if (!/^\d{6}$/.test(input.otp.trim())) {
+      throw new RelayApiError("Enter a valid 6-digit Delivery OTP.", 400, "INVALID_OTP");
+    }
+
+    const burnInStatus: BurnInStatus = isUsed ? "HOLD_24H_ACTIVE" : "NONE";
+    const burnInEndsAt = isUsed
+      ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      : null;
+    const paymentStatus: EscrowPaymentStatus = isUsed
+      ? "AUTHORIZED"
+      : "CAPTURED";
+
+    const swap: MarketplaceSwap = {
+      ...(existing ?? {
+        id: swapId,
+        sku: "SKF-6205-2RS",
+        partMrpInr: escrowBreakdown.partMrpInr,
+        bountyInr: escrowBreakdown.bountyInr,
+        escrowInr: escrowBreakdown.totalInr,
+        tier: 1,
+        createdAt: nowIso(),
+        escrowBreakdown,
+      }),
+      status: isUsed ? "RGP_ISSUED" : "COMPLETED",
+      paymentStatus,
+      burnInStatus,
+      burnInEndsAt,
+    };
+    mockSwapStore.set(swapId, swap);
+
+    mockClient.publish(
+      makeEvent(
+        "payment.updated",
+        {
+          swapId: swap.id,
+          paymentStatus,
+          razorpayPaymentId: swap.razorpayPaymentId ?? null,
+          escrowBreakdown,
+          burnInStatus,
+          inspectionStatus: swap.inspectionStatus,
+        },
+        "mock",
+      ),
+    );
+
+    return clone({
+      swap,
+      paymentStatus,
+      burnInStatus,
+      burnInEndsAt,
+      verified: true,
+      message: isUsed
+        ? "48h Limp-Mode Bridge active. Escrow held in 24h Burn-In."
+        : "Delivery OTP verified. Escrow captured and released.",
+    });
+  },
+
+  async resolveBurnIn(swapId, input) {
+    const existing = mockSwapStore.get(swapId);
+    const escrowBreakdown =
+      existing?.escrowBreakdown ??
+      computeEscrowBreakdown(existing?.partMrpInr ?? 1450, "BORROW_REPLACE", existing?.bountyInr);
+    const isSafe = input.outcome === "SAFE_RELEASE";
+    const paymentStatus: EscrowPaymentStatus = isSafe ? "CAPTURED" : "VOIDED_REFUNDED";
+    const burnInStatus: BurnInStatus = isSafe ? "RELEASED_SAFE" : "FAILED_VOIDED";
+
+    const swap: MarketplaceSwap = {
+      ...(existing ?? {
+        id: swapId,
+        sku: "SKF-6205-2RS",
+        partMrpInr: escrowBreakdown.partMrpInr,
+        bountyInr: escrowBreakdown.bountyInr,
+        escrowInr: escrowBreakdown.totalInr,
+        tier: 1,
+        createdAt: nowIso(),
+        escrowBreakdown,
+      }),
+      status: isSafe ? "COMPLETED" : "CANCELLED",
+      paymentStatus,
+      burnInStatus,
+    };
+    mockSwapStore.set(swapId, swap);
+
+    mockClient.publish(
+      makeEvent(
+        "payment.updated",
+        {
+          swapId: swap.id,
+          paymentStatus,
+          razorpayPaymentId: swap.razorpayPaymentId ?? null,
+          escrowBreakdown,
+          burnInStatus,
+          inspectionStatus: swap.inspectionStatus,
+        },
+        "mock",
+      ),
+    );
+
+    return clone({
+      swap,
+      paymentStatus,
+      burnInStatus,
+    });
   },
 
   async createPaymentOrder(swapId) {
@@ -1710,6 +2034,34 @@ const realClient: RelayClient = {
 
   transitionSwap: (swapId, input) =>
     request<SwapResponse>(`/swaps/${encodeURIComponent(swapId)}/transition`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  inspectArrival: (swapId, input) =>
+    request<InspectArrivalResponse>(
+      `/swaps/${encodeURIComponent(swapId)}/inspect-arrival`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+      { timeoutMs: AI_TIMEOUT_MS },
+    ),
+
+  rejectUnsafeSwap: (swapId, input) =>
+    request<RejectUnsafeResponse>(`/swaps/${encodeURIComponent(swapId)}/reject-unsafe`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  confirmDelivery: (swapId, input) =>
+    request<ConfirmDeliveryResponse>(`/swaps/${encodeURIComponent(swapId)}/confirm-delivery`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  resolveBurnIn: (swapId, input) =>
+    request<ResolveBurnInResponse>(`/swaps/${encodeURIComponent(swapId)}/burn-in/resolve`, {
       method: "POST",
       body: JSON.stringify(input),
     }),
